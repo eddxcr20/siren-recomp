@@ -39,6 +39,10 @@ SPLIT = "|"
 REVIEW_FILE = "revision.csv"
 REVIEW_COLUMNS = ["escenario", "tipo", "audio", "segundo", "archivo", "n", "automática", "corrección", "comentario"]
 KINDS = {"movie": ("película", "peliculas"), "demo": ("cinemática", "cinematicas"), "voice": ("voz", "voces")}
+PENDING = ".pendiente"
+LOG_MOVIE = re.compile(r"subs: [\d.]+ s movie (\S+) starts")
+LOG_CLIP = re.compile(r"subs: [\d.]+ s clip (\S+) sector (\d+) starts")
+LOG_NAME = re.compile(r"port-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)\d\d(.*)")
 
 
 @dataclass
@@ -541,15 +545,45 @@ def to_tsv(subs: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
-def load_review(path: Path) -> dict[str, dict[tuple[str, int], tuple[str, str]]]:
+def load_review(folder: Path) -> dict[str, dict[tuple[str, int], tuple[str, str]]]:
     review: dict[str, dict[tuple[str, int], tuple[str, str]]] = {}
-    if not path.exists():
-        return review
-    with path.open(encoding="utf-8-sig", newline="") as f:
-        for row in csv.DictReader(f):
-            review.setdefault(row["archivo"], {})[(row["automática"], int(row["n"]))] = \
-                (row["corrección"].strip(), row["comentario"].strip())
+    for path in sorted(folder.glob(f"**/{REVIEW_FILE}")):
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            for row in csv.DictReader(f):
+                review.setdefault(row["archivo"], {})[(row["automática"], int(row["n"]))] = \
+                    (row["corrección"].strip(), row["comentario"].strip())
     return review
+
+
+def entry_key(entry: Entry) -> str:
+    return entry.media.name if entry.media.kind == "movie" else entry.media.stem
+
+
+def clip_keys(inventory: dict, closed: set[tuple[int, str]]) -> dict[tuple[str, int], str]:
+    close = {variant_key(c): c["sha1"][:12] for c in inventory["clips"]
+             if c["kind"] == "voice" and c["name"].endswith("c.svag")}
+    keys: dict[tuple[str, int], str] = {}
+    for c in inventory["clips"]:
+        if c["jp_sector"] >= 0:
+            heard = close[variant_key(c)] if c["kind"] == "voice" and variant_key(c) in closed else c["sha1"][:12]
+            keys.setdefault((c["str_file"], c["jp_sector"]), heard)
+    return keys
+
+
+def heard_order(log: str, clips: dict[tuple[str, int], str]) -> list[str]:
+    keys: list[str] = []
+    for line in log.splitlines():
+        movie = LOG_MOVIE.search(line)
+        clip = LOG_CLIP.search(line)
+        key = movie.group(1) if movie else clips.get((clip.group(1), int(clip.group(2)))) if clip else None
+        if key and key not in keys:
+            keys.append(key)
+    return keys
+
+
+def session_name(log: Path) -> str:
+    stamp = LOG_NAME.fullmatch(log.stem)
+    return f"{stamp[1]}-{stamp[2]}-{stamp[3]} {stamp[4]}.{stamp[5]}{stamp[6]}" if stamp else log.stem
 
 
 def listening_path(entry: Entry) -> str:
@@ -558,23 +592,46 @@ def listening_path(entry: Entry) -> str:
 
 
 def entry_order(entry: Entry) -> tuple[bool, int, bool, str]:
-    return entry.media.kind != "movie", entry.media.stage, entry.media.kind != "demo", entry.media.name
+    return entry.media.kind == "movie", entry.media.stage, entry.media.kind != "demo", entry.media.name
 
 
 def review_rows(entries: list[Entry], previous: dict) -> list[dict]:
     rows: list[dict] = []
-    for entry in sorted(entries, key=entry_order):
+    for entry in entries:
         for line, key in zip(entry.lines, row_keys(entry.lines)):
             fix, note = previous.get(entry.media.name, {}).get(key, ("", ""))
             rows.append({"escenario": entry.media.stage or "", "tipo": KINDS[entry.media.kind][0],
                          "audio": listening_path(entry), "segundo": f"{line.source:.1f}", "archivo": entry.media.name,
                          "n": key[1], "automática": key[0], "corrección": fix, "comentario": note})
-    listed = {(row["archivo"], row["automática"], row["n"]) for row in rows}
-    rows += [{"escenario": "", "tipo": "", "audio": "", "segundo": "", "archivo": name, "n": n, "automática": text,
-              "corrección": fix, "comentario": note}
-             for name, kept in previous.items() for (text, n), (fix, note) in kept.items()
-             if (fix or note) and (name, text, n) not in listed]
     return rows
+
+
+def orphan_rows(previous: dict, listed: set[tuple[str, str, int]]) -> list[dict]:
+    return [{"escenario": "", "tipo": "", "audio": "", "segundo": "", "archivo": name, "n": n, "automática": text,
+             "corrección": fix, "comentario": note}
+            for name, kept in previous.items() for (text, n), (fix, note) in kept.items()
+            if (fix or note) and (name, text, n) not in listed]
+
+
+def write_sheet(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, REVIEW_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def sessions(logs: list[Path], entries: list[Entry], clips: dict[tuple[str, int], str]) -> dict[str, list[Entry]]:
+    by_key = {entry_key(e): e for e in entries}
+    placed: set[str] = set()
+    out: dict[str, list[Entry]] = {}
+    for log in logs:
+        heard = [k for k in heard_order(log.read_text(errors="replace"), clips) if k in by_key and k not in placed]
+        placed |= set(heard)
+        if heard:
+            out[f"partidas/{session_name(log)}"] = [by_key[k] for k in heard]
+    out[PENDING] = sorted((e for e in entries if entry_key(e) not in placed), key=entry_order)
+    return out
 
 
 def cmd_review(args) -> None:
@@ -582,21 +639,30 @@ def cmd_review(args) -> None:
     out, listen = Path(args.out), Path(args.listen)
     entries, _ = media_entries(inventory, Path(args.audio), Path(args.chunk_audio), Path(args.jp_audio))
     voices = voice_entries(inventory, Path(args.audio))
-    own = shown_as_heard(inventory, closed_variants(inventory, voices))
+    closed = closed_variants(inventory, voices)
+    own = shown_as_heard(inventory, closed)
     entries = [e for e in entries + [v for v in voices if v.media.stem in own] if e.lines]
-    sheet = out / REVIEW_FILE
-    rows = review_rows(entries, load_review(sheet))
-    for entry in entries:
-        target = out / listening_path(entry)
+    previous = load_review(out)
+    folders = sessions(sorted(Path(args.logs).glob("*.log")), entries, clip_keys(inventory, closed))
+    sheets = {folder: review_rows(group, previous) for folder, group in folders.items()}
+    listed = {(row["archivo"], row["automática"], row["n"]) for rows in sheets.values() for row in rows}
+    sheets[PENDING] += orphan_rows(previous, listed)
+    wanted = {out / folder / listening_path(e): listen / e.audio for folder, group in folders.items()
+              if folder != PENDING for e in group}
+    for target, source in wanted.items():
         if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
-            os.link(listen / entry.audio, target)
-    with sheet.open("w", encoding="utf-8-sig", newline="") as f:
-        writer = csv.DictWriter(f, REVIEW_COLUMNS)
-        writer.writeheader()
-        writer.writerows(rows)
-    orphans = sum(1 for row in rows if not row["audio"])
-    print(f"{len(rows)} rows for {len(entries)} files -> {sheet}" + (f"; {orphans} corrections no longer match" if orphans else ""))
+            os.link(source, target)
+    for stale in [f for f in out.glob("**/*.wav") if f not in wanted] + \
+            [f for f in out.glob(f"**/{REVIEW_FILE}") if str(f.parent.relative_to(out)) not in sheets]:
+        stale.unlink()
+    for folder, rows in sheets.items():
+        write_sheet(out / folder / REVIEW_FILE, rows)
+    for empty in sorted((d for d in out.rglob("*") if d.is_dir()), key=lambda d: len(d.parts), reverse=True):
+        if not any(empty.iterdir()):
+            empty.rmdir()
+    print(f"{len(folders) - 1} sessions under {out / 'partidas'}; "
+          f"{sum(len(g) for f, g in folders.items() if f != PENDING)} files heard, {len(folders[PENDING])} not yet")
 
 
 def cmd_build(args) -> None:
@@ -627,7 +693,7 @@ def main() -> None:
     p.add_argument("--audio", default="../work/subs/audio_es")
     p.add_argument("--chunk-audio", default="../work/subs/audio_es_chunks")
     p.add_argument("--jp-audio", default="../work/subs/audio_jp")
-    p.add_argument("--review", default=f"../work/dialogos/{REVIEW_FILE}")
+    p.add_argument("--review", default="../work/dialogos")
     p.add_argument("-o", "--out", default="../work/subs/es.json")
     p.set_defaults(func=cmd_build)
     p = sub.add_parser("review")
@@ -636,6 +702,7 @@ def main() -> None:
     p.add_argument("--chunk-audio", default="../work/subs/audio_es_chunks")
     p.add_argument("--jp-audio", default="../work/subs/audio_jp")
     p.add_argument("--listen", default="../work/subs/audio_es_full")
+    p.add_argument("--logs", default="../work/dialogos/registro")
     p.add_argument("-o", "--out", default="../work/dialogos")
     p.set_defaults(func=cmd_review)
     p = sub.add_parser("chunks")

@@ -1,4 +1,6 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 import subtitles
 
@@ -25,6 +27,10 @@ def lines_of(data: dict) -> list[subtitles.Line]:
 
 
 class SubtitlesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
     def test_word_times_skip_punctuation_tokens(self) -> None:
         words = subtitles.segment_words(segment([token(" ¿", 1000), token("Qué", 6340), token(" es", 6500),
                                                  token("?", 9900)]))
@@ -154,12 +160,34 @@ class SubtitlesTest(unittest.TestCase):
         voice = subtitles.Entry(subtitles.Media("voice", "abc", "vc\\s_inv_hsk_17_0c.svag", 2), "voice/abc.wav",
                                 [subtitles.Line(0.0, 2.2, "Espera.")])
         previous = {"movie\\data02.pss": {("¡No!", 1): ("-", "")}, "movie\\data09.pss": {("Viejo.", 0): ("Nuevo.", "")}}
-        rows = subtitles.review_rows([voice, movie], previous)
+        rows = subtitles.review_rows([movie, voice], previous)
+        rows += subtitles.orphan_rows(previous, {(r["archivo"], r["automática"], r["n"]) for r in rows})
         self.assertEqual([(r["tipo"], r["audio"], r["segundo"], r["n"], r["automática"], r["corrección"]) for r in rows],
                          [("película", "peliculas/data02.wav", "0.8", 0, "¡No!", ""),
                           ("película", "peliculas/data02.wav", "2.9", 1, "¡No!", "-"),
                           ("voz", "voces/s_inv_hsk_17_0c.wav", "0.0", 0, "Espera.", ""),
                           ("", "", "", 0, "Viejo.", "Nuevo.")])
+
+    def test_each_session_gets_what_was_first_heard_in_it_and_the_rest_waits(self) -> None:
+        inventory = {"movies": [], "clips": [
+            {"stage": 2, "str_file": "str\\str02.bin", "name": "vc\\s_inv_hsk_17_0c.svag", "kind": "voice",
+             "sha1": "c" * 40, "jp_sector": 230},
+            {"stage": 2, "str_file": "str\\str02.bin", "name": "vc\\s_inv_hsk_17_0j.svag", "kind": "voice",
+             "sha1": "d" * 40, "jp_sector": 300},
+            {"stage": 2, "str_file": "str\\str02.bin", "name": "vc\\s_inv_hsk_18_0j.svag", "kind": "voice",
+             "sha1": "e" * 40, "jp_sector": 300}]}
+        clips = subtitles.clip_keys(inventory, {(2, "vc\\s_inv_hsk_17_0")})
+        lines = [subtitles.Line(0.0, 1.0, "a")]
+        movie = subtitles.Entry(subtitles.Media("movie", "data02", "movie\\data02.pss", 0), "", lines)
+        voice = subtitles.Entry(subtitles.Media("voice", "c" * 12, "vc\\s_inv_hsk_17_0c.svag", 2), "", lines)
+        later = subtitles.Entry(subtitles.Media("movie", "data09", "movie\\data09.pss", 0), "", lines)
+        first = Path(self.tmp.name) / "port-20261222-231500.log"
+        second = Path(self.tmp.name) / "port-20261223-101000.log"
+        first.write_text("subs: 1.00 s movie movie\\data02.pss starts (13 lines)\n"
+                         "subs: 9.00 s clip str\\str02.bin sector 300 starts (1 lines)\n")
+        second.write_text("subs: 1.00 s clip str\\str02.bin sector 230 starts (1 lines)\n")
+        self.assertEqual(subtitles.sessions([first, second], [later, voice, movie], clips),
+                         {"partidas/2026-12-22 23.15": [movie, voice], subtitles.PENDING: [later]})
 
     def test_both_variants_of_a_voice_take_the_text_of_the_close_one(self) -> None:
         inventory = {"movies": [], "clips": [

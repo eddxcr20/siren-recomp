@@ -147,17 +147,21 @@ segments, cut only at sentence ends with a pause or when it is too long for
 two rows, and a segment that starts in lowercase continues the line before.
 
 Whisper makes mistakes, proper names above all, so the lines are checked by
-ear. `subtitles.py review` writes `work/dialogos/`: the Spanish audio of
-every movie, cutscene and voice at the game's rate (`voices.py extract --rate
-0 -o ../work/subs/audio_es_full` first), and `revision.csv` (UTF-8 with BOM),
-one row per subtitle with its audio file, the second it starts in it and
-Whisper's text. In the `corrección` column a text replaces the line, `-`
-drops it, `+` joins it to the row above, whose text then covers both, and
-`text | text` splits it in two. `build` applies the sheet (`--review`) and
-lists the corrections that no longer match any line and every comment.
-Running `review` again keeps what the sheet already has. The variants of a
-voice take the text of its close (`c`) take; only the ones without a close
-take get a row.
+ear while playing, without reading ahead. Run the port with `--subs` and
+`PS2_TRACE_SUBS=1`, keeping each run's log in `work/dialogos/registro/`
+(named `port-YYYYMMDD-HHMMSS.log`). `subtitles.py review` then writes, for
+each log, `work/dialogos/partidas/<date time>/` with what was heard in that
+run for the first time, in the order it played: the Spanish audio at the
+game's rate (`voices.py extract --rate 0 -o ../work/subs/audio_es_full`
+first) and `revision.csv` (UTF-8 with BOM), one row per subtitle with its
+audio file, the second it starts in it and Whisper's text. What has not been
+heard yet waits in `work/dialogos/.pendiente/`. In the `corrección` column a
+text replaces the line, `-` drops it, `+` joins it to the row above, whose
+text then covers both, and `text | text` splits it in two. `build` applies
+every sheet (`--review`) and lists the corrections that no longer match any
+line and every comment; `review` keeps what the sheets already have. The
+variants of a voice take the text of its close (`c`) take, which is the one
+corrected.
 
 ### In game
 
