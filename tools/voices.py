@@ -45,6 +45,7 @@ class Clip:
     method: str
     jp_name: str
     jp_sector: int
+    jp_sectors: int
     jp_seconds: float
     dubbed: bool
 
@@ -110,14 +111,16 @@ def stage_clips(es: DirSource, jp: DirSource, nn: int) -> list[Clip]:
         sha1 = hashlib.sha1(raw).hexdigest()
         jp_seconds = 0.0
         jp_sha1 = ""
+        jp_sectors = 0
         if m.sector >= 0:
+            jp_sectors = jp_spans[m.sector][1] - jp_spans[m.sector][0]
             jp_raw = trimmed(jp_str, jp_spans[m.sector])
             jp_channels, jp_rate = jp_formats.get(m.source, (channels, rate))
             jp_seconds = adpcm_seconds(jp_raw, jp_channels, jp_rate)
             jp_sha1 = hashlib.sha1(jp_raw).hexdigest()
         clips.append(Clip(nn, str_name, m.entry.name, clip_kind(m.entry.name), span[0], span[1] - span[0],
                           channels, rate, round(adpcm_seconds(raw, channels, rate), 3), sha1, m.method,
-                          m.source, m.sector, round(jp_seconds, 3), sha1 != jp_sha1))
+                          m.source, m.sector, jp_sectors, round(jp_seconds, 3), sha1 != jp_sha1))
     return clips
 
 
@@ -222,6 +225,8 @@ def transcribe_command(args, files: list[str]) -> list[str]:
     command = ["docker", "run", "--rm", "--gpus", "all", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
                "-v", f"{models}:/models:ro", "-v", f"{audio}:/audio", "--entrypoint", "whisper-cli", args.image,
                "-m", f"/models/{args.model}", "-l", args.language, "-t", str(args.threads), "-ojf", "-np", "-sns"]
+    if args.dtw:
+        command += ["-dtw", args.dtw, "-nfa"]
     if args.vad_model:
         command += ["--vad", "-vm", f"/models/{args.vad_model}"]
     for name in files:
@@ -262,6 +267,7 @@ def main() -> None:
     p.add_argument("--models", required=True)
     p.add_argument("--model", default="ggml-large-v3-turbo.bin")
     p.add_argument("--vad-model", default="")
+    p.add_argument("--dtw", default="large.v3.turbo")
     p.add_argument("--image", default="ghcr.io/ggml-org/whisper.cpp:main-cuda")
     p.add_argument("--language", default="es")
     p.add_argument("--threads", type=int, default=8)

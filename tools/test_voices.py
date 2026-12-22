@@ -23,13 +23,15 @@ class VoicesTest(unittest.TestCase):
 
     def test_transcribe_command_runs_offline_and_lists_every_file(self) -> None:
         args = argparse.Namespace(audio="/tmp/a", models="/tmp/m", model="m.bin", vad_model="v.bin",
-                                  image="img", language="es", threads=4)
+                                  image="img", language="es", threads=4, dtw="large.v3.turbo")
         command = voices.transcribe_command(args, ["voice/x.wav", "movie/y.wav"])
         self.assertIn("none", command[command.index("--network") + 1])
         self.assertEqual(command[command.index("-l") + 1], "es")
         self.assertEqual([command[i + 1] for i, a in enumerate(command) if a == "-f"],
                          ["/audio/voice/x.wav", "/audio/movie/y.wav"])
         self.assertIn("/models/v.bin", command)
+        self.assertEqual(command[command.index("-dtw") + 1], "large.v3.turbo")
+        self.assertIn("-nfa", command)
 
 
 if __name__ == "__main__":
