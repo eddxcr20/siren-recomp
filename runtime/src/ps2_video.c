@@ -5459,6 +5459,7 @@ int ps2_vk_present(u32 disp_x, u32 disp_y, u32 disp_w, u32 disp_h, u32 rt,
             snprintf(nm, sizeof nm, "out/shot_%06llu.ppm",
                      (unsigned long long)shot_calls);
             ps2_vk_screenshot(nm);
+            ps2_log("shot: %s at field %llu", nm, (unsigned long long)ps2_kernel_vblank_count());
             if (shot_vtx > 0 && (shot_calls % (u64)shot_vtx) == 0) {
                 ps2_log("vtx: shot %llu", (unsigned long long)shot_calls);
                 ps2_gs_trace_vtx_this_frame();

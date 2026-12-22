@@ -57,6 +57,7 @@ set(RUNTIME_SOURCES
     src/ps2_capture.c
     src/ps2_statecap.c
     src/ps2_settings.c
+    src/ps2_subs.c
     src/ps2_ui.cpp)
 
 set(PS2_WARNINGS

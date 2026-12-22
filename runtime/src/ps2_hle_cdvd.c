@@ -1,6 +1,7 @@
 #include "ps2_runtime.h"
 #include "ps2_hle.h"
 #include "ps2_iopx.h"
+#include "ps2_subs.h"
 #include "ps2_vfs.h"
 #include <stdio.h>
 #include <string.h>
@@ -173,6 +174,7 @@ static void cd_read(ps2_ctx *ctx, u32 lbn, u32 sectors, u32 buf, int to_iop) {
     cd_reads++;
     cd_sectors_read += sectors;
     cd_read_pos = lbn + sectors;
+    ps2_subs_cd_read(lbn, sectors);
     HRET(1);
     raise_callback(SCECdFuncRead);
 }
@@ -193,18 +195,21 @@ void hle_sceCdStInit(ps2_ctx *ctx) {
 void hle_sceCdStStart(ps2_ctx *ctx) {
     st_pos = ps2_arg(ctx, 0);
     st_streaming = 1;
+    ps2_subs_stream_start(st_pos);
     ps2_log("cdvd: stream start at lbn %u", st_pos);
     HRET(1);
 }
 
 void hle_sceCdStSeekF(ps2_ctx *ctx) {
     st_pos = ps2_arg(ctx, 0);
+    ps2_subs_stream_start(st_pos);
     ps2_log("cdvd: stream seek to lbn %u", st_pos);
     HRET(1);
 }
 
 void hle_sceCdStStop(ps2_ctx *ctx) {
     st_streaming = 0;
+    ps2_subs_stream_stop();
     ps2_log("cdvd: stream stop at lbn %u", st_pos);
     HRET(1);
 }
@@ -223,6 +228,9 @@ void hle_sceCdStRead(ps2_ctx *ctx) {
         code = SCECdErREAD;
         ps2_log("cdvd: stream read failed lbn=%u sectors=%u", st_pos, sectors);
     } else {
+        if (PS2_ENV("PS2_TRACE_CD"))
+            ps2_log("cdvd: stream read field=%llu lbn=%u sectors=%u",
+                    (unsigned long long)ps2_kernel_vblank_count(), st_pos, sectors);
         got = sectors;
         st_pos += sectors;
         st_reads++;

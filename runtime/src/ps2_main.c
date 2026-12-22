@@ -8,6 +8,7 @@
 #include "ps2_vk.h"
 #include "ps2_gfxq.h"
 #include "ps2_vfs.h"
+#include "ps2_subs.h"
 #include "ps2_vk_handoff.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -368,7 +369,7 @@ int main(int argc, char **argv) {
     ps2_settings_defaults(&ps2_cfg);
     const char *dir = ".";
     const char *disc = NULL;
-    const char *undub = NULL, *jp_disc = NULL, *read_sectors = NULL;
+    const char *undub = NULL, *jp_disc = NULL, *read_sectors = NULL, *subs = NULL;
     int want_video = 1, want_profile = 0, want_vif_test = 0, want_vu_test = 0;
     const char *vu_bench = NULL;
     u32 vu_bench_reps = 5;
@@ -400,6 +401,8 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--disc") && i + 1 < argc) disc = argv[++i];
         else if (!strcmp(argv[i], "--undub") && i + 1 < argc) undub = argv[++i];
         else if (!strcmp(argv[i], "--jp-disc") && i + 1 < argc) jp_disc = argv[++i];
+        else if (!strcmp(argv[i], "--subs") && i + 1 < argc) subs = argv[++i];
+        else if (!strcmp(argv[i], "--subs-test")) return ps2_subs_selftest() ? 1 : 0;
         else if (!strcmp(argv[i], "--read-sectors") && i + 1 < argc)
             read_sectors = argv[++i];
         else if (!strcmp(argv[i], "--novideo")) want_video = 0;
@@ -452,7 +455,7 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "--help")) {
             printf("usage: %s [--data DIR] [--disc ISO-or-DIR]\n"
-                   "          [--undub OVERLAY --jp-disc ISO]\n"
+                   "          [--undub OVERLAY --jp-disc ISO] [--subs FILE]\n"
                    "          [--read-sectors LBA:COUNT:FILE]\n"
                    "          [--vblanks N] [--watchdog N] [--seconds S]\n"
                    "          [--novideo] [--hidden] [--verbose] [--profile]\n"
@@ -467,6 +470,9 @@ int main(int argc, char **argv) {
                    "  --undub       play with the Japanese voices: an overlay from\n"
                    "                tools/overlay.py build, read with the Japanese\n"
                    "                disc given by --jp-disc\n"
+                   "  --subs        draw the subtitles of FILE (tools/subtitles.py\n"
+                   "                build writes it as es.tsv); --subs-test checks\n"
+                   "                the timing and exits\n"
                    "  --read-sectors  write sectors of the disc as the game sees\n"
                    "                it (overlay included) to FILE and exit\n"
                    "  --capture     where F6 writes; default out/capture.gscap\n"
@@ -584,6 +590,7 @@ int main(int argc, char **argv) {
         ps2_log("warning: no disc at '%s'; CDVD requests will fail", disc);
     }
     if (read_sectors) return dump_disc_sectors(read_sectors);
+    if (subs && ps2_subs_load(subs) != 0) return 1;
     ps2_settings_load();
     ps2_video_hidden(want_hidden);
     if (want_video && ps2_video_init("Forbidden Siren", 640, 448) != 0) {

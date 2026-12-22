@@ -1,6 +1,7 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "ps2_ui.h"
 #include "ps2_settings.h"
+#include "ps2_subs.h"
 
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
@@ -786,6 +787,69 @@ void draw_fps() {
     ImGui::End();
 }
 
+ImFont *g_sub_font;
+char g_sub_text[2048];
+
+void load_sub_font() {
+    static const char *const CANDIDATES[] = {
+        "/usr/share/fonts/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+        "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+        "C:\\Windows\\Fonts\\arialbd.ttf",
+    };
+    ImGuiIO &io = ImGui::GetIO();
+    io.Fonts->AddFontDefault();
+    const char *env = getenv("PS2_SUBS_FONT");
+    for (int i = -1; i < (int)(sizeof CANDIDATES / sizeof *CANDIDATES) && !g_sub_font; i++) {
+        const char *path = i < 0 ? env : CANDIDATES[i];
+        FILE *fp = path ? fopen(path, "rb") : nullptr;
+        if (!fp) continue;
+        fclose(fp);
+        g_sub_font = io.Fonts->AddFontFromFileTTF(path, 32.0f);
+        if (g_sub_font) ps2_log("ui: subtitles in %s", path);
+    }
+}
+
+void draw_subs() {
+    if (!ps2_subs_text(g_sub_text, sizeof g_sub_text)) return;
+    ImGuiIO &io = ImGui::GetIO();
+    ImFont *font = g_sub_font ? g_sub_font : ImGui::GetFont();
+    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    const float size = std::fmax(16.0f, io.DisplaySize.y * 0.048f);
+    const float wrap = io.DisplaySize.x * 0.86f;
+    const float edge = std::fmax(1.0f, size * 0.07f);
+    const char *rows[16][2];
+    int nrows = 0;
+    for (const char *p = g_sub_text; *p && nrows < 16; ) {
+        const char *end = std::strchr(p, '\n');
+        if (!end) end = p + std::strlen(p);
+        while (p < end && nrows < 16) {
+            const char *cut = font->CalcWordWrapPosition(size, p, end, wrap);
+            if (cut <= p) cut = end;
+            rows[nrows][0] = p;
+            rows[nrows][1] = cut;
+            nrows++;
+            p = cut;
+            while (p < end && *p == ' ') p++;
+        }
+        p = *end ? end + 1 : end;
+    }
+    float y = io.DisplaySize.y * 0.94f - (float)nrows * size * 1.15f;
+    for (int r = 0; r < nrows; r++, y += size * 1.15f) {
+        ImVec2 dim = font->CalcTextSizeA(size, FLT_MAX, 0.0f, rows[r][0], rows[r][1]);
+        ImVec2 at((io.DisplaySize.x - dim.x) * 0.5f, y);
+        for (int dx = -1; dx <= 1; dx++)
+            for (int dy = -1; dy <= 1; dy++)
+                if (dx || dy)
+                    dl->AddText(font, size, ImVec2(at.x + dx * edge, at.y + dy * edge), IM_COL32(0, 0, 0, 230),
+                                rows[r][0], rows[r][1]);
+        dl->AddText(font, size, at, IM_COL32(255, 255, 255, 255), rows[r][0], rows[r][1]);
+    }
+}
+
 void draw_menu() {
     ImGuiIO &io = ImGui::GetIO();
     float s = g_dpi * ps2_cfg.ui_scale;
@@ -841,6 +905,7 @@ int ps2_ui_init(const ps2_ui_init_info *info) {
     g_dpi = SDL_GetWindowDisplayScale(info->window);
     if (!(g_dpi > 0.0f)) g_dpi = 1.0f;
     apply_style();
+    if (ps2_subs_enabled()) load_sub_font();
     ImGui::GetStyle().ScaleAllSizes(g_dpi);
     ImGui::GetStyle().FontScaleDpi = g_dpi;
 
@@ -931,7 +996,7 @@ int ps2_ui_event(const SDL_Event *e) {
 }
 
 void ps2_ui_draw(VkCommandBuffer cmd) {
-    if (!g_init || (!g_visible && !ps2_cfg.show_fps)) return;
+    if (!g_init || (!g_visible && !ps2_cfg.show_fps && !ps2_subs_enabled())) return;
     ImGuiIO &io = ImGui::GetIO();
     if (g_cap == CAP_PAD) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
     else io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
@@ -942,6 +1007,7 @@ void ps2_ui_draw(VkCommandBuffer cmd) {
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     if (ps2_cfg.show_fps) draw_fps();
+    if (ps2_subs_enabled()) draw_subs();
     if (g_visible) {
         draw_menu();
         draw_capture_popup();
