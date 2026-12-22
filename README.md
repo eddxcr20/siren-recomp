@@ -33,7 +33,7 @@ Roadmap:
   - [ ] Keyboard and controller rebinding from the launcher
   - [ ] GPU (Vulkan) or CPU (software) rendering, chosen in the launcher
 - [ ] **F6 Japanese voices with subtitles** (the original goal)
-  - [ ] Japanese audio in FMVs, in-engine scenes and sight-jacking
+  - [x] Japanese audio in FMVs, in-engine scenes and sight-jacking
   - [ ] Spanish subtitles timed to the Japanese audio
   - [ ] 60 Hz and widescreen options
   - [ ] A full playthrough with Japanese voices and subtitles, with a list
