@@ -6,7 +6,8 @@ that replaces the rest of the console (GS on Vulkan, VU1, VIF/DMA, IPU, SPU2
 and IOP, CD-ROM, pad and memory card). The repository also holds the undub
 tools the project started from.
 
-No game data is included. You need your own copy of the game.
+Based on the PAL Spain release (SCES-52330); other releases are not supported
+yet. No game data is included: you need your own copy of the game.
 
 ## Status
 
