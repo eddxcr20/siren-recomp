@@ -26,17 +26,18 @@ Roadmap:
 - [x] **F3 VU1**: the game's VU1 microprogram is interpreted, then recompiled
   to native code.
 - [x] **F4 FMV, audio, input and memory card**.
-- [ ] **F5 Playable**
-  - [x] Scenario 01 playable from start to end
-  - [ ] A full playthrough, with a list of known issues
+- [x] **F5 Playable**: scenario 01 can be played from start to end.
 - [ ] **Launcher and controls**
   - [ ] A launcher to change the graphics settings before starting
   - [ ] Keyboard and mouse play
   - [ ] Keyboard and controller rebinding from the launcher
+  - [ ] GPU (Vulkan) or CPU (software) rendering, chosen in the launcher
 - [ ] **F6 Japanese voices with subtitles** (the original goal)
   - [ ] Japanese audio in FMVs, in-engine scenes and sight-jacking
   - [ ] Spanish subtitles timed to the Japanese audio
   - [ ] 60 Hz and widescreen options
+  - [ ] A full playthrough with Japanese voices and subtitles, with a list
+    of known issues
 - [ ] **F7 Distribution**: one tool that checks your ISOs and builds the port.
 - [ ] **Native renderer** (optional): draw the geometry and the UI natively
   in Vulkan instead of through the emulated GS.
