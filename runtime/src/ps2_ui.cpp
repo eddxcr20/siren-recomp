@@ -813,6 +813,31 @@ void load_sub_font() {
     }
 }
 
+bool after_punctuation(const char *begin, const char *at) {
+    if (at - begin >= 3 && !std::memcmp(at - 3, "\xE2\x80\xA6", 3)) return true;
+    return at > begin && std::strchr(",.;:?!", at[-1]);
+}
+
+const char *sub_row_end(ImFont *font, float size, const char *p, const char *end, float wrap) {
+    const float total = font->CalcTextSizeA(size, FLT_MAX, 0.0f, p, end).x;
+    if (total <= wrap) return end;
+    const char *greedy = font->CalcWordWrapPosition(size, p, end, wrap);
+    if (total > 2.0f * wrap) return greedy;
+    const char *best = greedy;
+    float best_cost = FLT_MAX;
+    for (const char *s = p; s < end; s++) {
+        if (*s != ' ') continue;
+        const float left = font->CalcTextSizeA(size, FLT_MAX, 0.0f, p, s).x;
+        const float right = font->CalcTextSizeA(size, FLT_MAX, 0.0f, s + 1, end).x;
+        if (left > wrap || right > wrap) continue;
+        const float cost = std::fmax(left, right) - (after_punctuation(p, s) ? total * 0.12f : 0.0f);
+        if (cost >= best_cost) continue;
+        best_cost = cost;
+        best = s;
+    }
+    return best;
+}
+
 void draw_subs() {
     if (!ps2_subs_text(g_sub_text, sizeof g_sub_text)) return;
     ImGuiIO &io = ImGui::GetIO();
@@ -827,7 +852,7 @@ void draw_subs() {
         const char *end = std::strchr(p, '\n');
         if (!end) end = p + std::strlen(p);
         while (p < end && nrows < 16) {
-            const char *cut = font->CalcWordWrapPosition(size, p, end, wrap);
+            const char *cut = sub_row_end(font, size, p, end, wrap);
             if (cut <= p) cut = end;
             rows[nrows][0] = p;
             rows[nrows][1] = cut;

@@ -11,7 +11,6 @@ LEAD = 0.1
 HOLD = 0.5
 MIN_CHARS_PER_SECOND = 17.0
 MIN_SECONDS = 1.0
-GAP_SPLIT = 0.8
 SENTENCE_GAP = 0.3
 MAX_CHARS = 84
 MIN_SECONDS_PER_WORD = 0.04
@@ -24,6 +23,13 @@ FILL_MARGIN = 0.5
 MISSING_MIN_SECONDS = 0.4
 CHUNK_PAD = 0.3
 INTERJECTION = re.compile(r"^((h?[aeiou]+[hfgm]*)+|m+|h+m+|(j[aeiou]+)+|a+y+)$")
+CLOSERS = "»”\"')"
+PUNCTUATED = re.compile(r"[.?!…,;:]$")
+HARD_END = re.compile(r"([?!]|(?<!\.)\.)$")
+BREAK_AFTER = re.compile(r"[,;:]$")
+JOIN_GAP = 3.0
+MIN_PIECE = 20
+QUOTED = re.compile(r"^«([^«»]*)»([.?!…]?)$")
 
 
 @dataclass
@@ -92,36 +98,95 @@ def window_repeats(segments: list[dict]) -> set[str]:
     return {text for text in starts if starts.count(text) > 1}
 
 
-def transcript_words(transcript: dict) -> list[Word]:
-    out: list[Word] = []
+def bare(text: str) -> str:
+    return text.rstrip(CLOSERS)
+
+
+def continues(text: str) -> bool:
+    letters = [ch for ch in text if ch.isalpha()]
+    return bool(letters) and letters[0].islower()
+
+
+def ends_sentence(text: str) -> bool:
+    return bool(SENTENCE_END.search(bare(text)))
+
+
+def phrase_text(phrase: list[Word]) -> str:
+    return " ".join(w.text for w in phrase)
+
+
+def phrase_span(phrase: list[Word]) -> Span:
+    return Span(phrase[0].start, phrase[-1].end, phrase_text(phrase))
+
+
+def sentences(words: list[Word]) -> list[list[Word]]:
+    out = [[words[0]]]
+    for word in words[1:]:
+        last = out[-1][-1]
+        if ends_sentence(last.text) and not continues(word.text) and word.start - last.end >= SENTENCE_GAP:
+            out.append([word])
+            continue
+        out[-1].append(word)
+    return out
+
+
+def shifted(word: Word, offset: float) -> Word:
+    return Word(word.text, word.start + offset, word.end + offset, word.p)
+
+
+def transcript_phrases(transcript: dict, offset: float = 0.0) -> list[list[Word]]:
+    out: list[list[Word]] = []
     repeated = window_repeats(transcript["transcription"])
     for segment in transcript["transcription"]:
         words = segment_words(segment)
         if segment["text"].strip() in repeated or not plausible(words) or not lexical(words):
             continue
-        out += words
+        out += sentences([shifted(w, offset) for w in words])
     return out
 
 
-def group_words(words: list[Word]) -> list[list[Word]]:
-    groups: list[list[Word]] = []
-    for word in words:
-        if not groups:
-            groups.append([word])
+def punctuated(phrases: list[list[Word]]) -> list[list[Word]]:
+    out: list[list[Word]] = []
+    for index, phrase in enumerate(phrases):
+        last = phrase[-1]
+        following = phrases[index + 1][0].text if index + 1 < len(phrases) else ""
+        if PUNCTUATED.search(bare(last.text)) or continues(following):
+            out.append(phrase)
             continue
-        current = groups[-1]
-        gap = word.start - current[-1].end
-        length = sum(len(w.text) + 1 for w in current) + len(word.text)
-        after_sentence = bool(SENTENCE_END.search(current[-1].text))
-        if gap >= GAP_SPLIT or length > MAX_CHARS or (after_sentence and gap >= SENTENCE_GAP):
-            groups.append([word])
-            continue
-        current.append(word)
-    return groups
+        out.append(phrase[:-1] + [Word(last.text + ".", last.start, last.end, last.p)])
+    return out
 
 
-def spans(groups: list[list[Word]]) -> list[Span]:
-    return [Span(g[0].start, g[-1].end, " ".join(w.text for w in g)) for g in groups]
+def joined(phrases: list[list[Word]]) -> list[list[Word]]:
+    out: list[list[Word]] = []
+    for phrase in phrases:
+        if out and continues(phrase[0].text) and not HARD_END.search(bare(out[-1][-1].text)) \
+                and phrase[0].start - out[-1][-1].end <= JOIN_GAP:
+            out[-1] = out[-1] + phrase
+            continue
+        out.append(phrase)
+    return out
+
+
+def break_score(phrase: list[Word], k: int) -> tuple[bool, bool, int, int]:
+    left, right = len(phrase_text(phrase[:k])), len(phrase_text(phrase[k:]))
+    rank = 0 if ends_sentence(phrase[k - 1].text) else 1 if BREAK_AFTER.search(bare(phrase[k - 1].text)) else 2
+    return max(left, right) > MAX_CHARS, min(left, right) < MIN_PIECE, rank, abs(left - right)
+
+
+def fitted(phrase: list[Word]) -> list[list[Word]]:
+    if len(phrase_text(phrase)) <= MAX_CHARS or len(phrase) < 2:
+        return [phrase]
+    k = min(range(1, len(phrase)), key=lambda i: break_score(phrase, i))
+    return fitted(phrase[:k]) + fitted(phrase[k:])
+
+
+def script_spans(phrases: list[list[Word]]) -> list[Span]:
+    return [phrase_span(piece) for phrase in joined(punctuated(phrases)) for piece in fitted(phrase)]
+
+
+def transcript_spans(transcript: dict) -> list[Span]:
+    return script_spans(transcript_phrases(transcript))
 
 
 def timed_lines(items: list[Span]) -> list[Line]:
@@ -137,17 +202,14 @@ def timed_lines(items: list[Span]) -> list[Line]:
     return lines
 
 
-def transcript_lines(transcript: dict) -> list[Line]:
-    return timed_lines(spans(group_words(transcript_words(transcript))))
-
-
 def overlaps(item: Span, others: list[Span], margin: float) -> bool:
     return any(item.start < o.end + margin and o.start < item.end + margin for o in others)
 
 
-def with_fill(primary: list[Span], fill: list[Span]) -> list[Span]:
-    extra = [f for f in fill if not overlaps(f, primary, FILL_MARGIN)]
-    return sorted(primary + extra, key=lambda item: item.start)
+def with_fill(primary: list[list[Word]], fill: list[list[Word]]) -> list[list[Word]]:
+    taken = [phrase_span(p) for p in primary]
+    extra = [f for f in fill if not overlaps(phrase_span(f), taken, FILL_MARGIN)]
+    return sorted(primary + extra, key=lambda phrase: phrase[0].start)
 
 
 def jp_utterances(transcript: dict) -> list[Span]:
@@ -193,14 +255,13 @@ def fill_gaps(primary: list[Span], segments: list[list[float]]) -> list[list[flo
     return [[a, b] for a, b in segments if not overlaps(Span(a, b, ""), primary, FILL_MARGIN)]
 
 
-def chunk_spans(chunks: list[Path]) -> list[Span]:
-    out: list[Span] = []
+def chunk_phrases(chunks: list[Path]) -> list[list[Word]]:
+    out: list[list[Word]] = []
     for path in chunks:
         transcript = load(path.with_name(path.name + ".json"))
         if transcript is None:
             continue
-        offset = chunk_start(path)
-        out += [Span(i.start + offset, i.end + offset, i.text) for i in spans(group_words(transcript_words(transcript)))]
+        out += transcript_phrases(transcript, chunk_start(path))
     return out
 
 
@@ -234,28 +295,33 @@ def retimed(es: list[Span], jp: list[Span], es_speech: list[Span]) -> tuple[list
     out: list[Span] = []
     for item, k, o in zip(es, match, own):
         if k >= 0:
-            out.append(Span(jp[k].start, max(jp[k].end, jp[k].start + 0.3), item.text))
+            end = max(jp[k].end, jp[k].start + item.end - item.start, jp[k].start + 0.3)
+            out.append(Span(jp[k].start, round(end, 2), item.text))
             continue
         if o >= 0:
             out.append(Span(es_speech[o].start, max(es_speech[o].end, item.end), item.text))
             continue
         out.append(item)
-    used = set(match)
-    missing = [u for k, u in enumerate(jp) if k not in used and u.end - u.start >= MISSING_MIN_SECONDS]
+    missing = [u for u in jp if not overlaps(u, out, 0.0) and u.end - u.start >= MISSING_MIN_SECONDS]
     return sorted(out, key=lambda item: item.start), missing
 
 
 def media_lines(es: dict, chunks: list[Path], jp: list[Span], es_speech: list[Span]) -> tuple[list[Line], list[Span]]:
-    items = with_fill(spans(group_words(transcript_words(es))), chunk_spans(chunks))
+    items = script_spans(with_fill(transcript_phrases(es), chunk_phrases(chunks)))
     items, missing = retimed(items, jp, es_speech)
     return timed_lines(items), missing
 
 
+def reading_end(text: str, seconds: float) -> float:
+    return round(max(seconds, MIN_SECONDS, len(text) / MIN_CHARS_PER_SECOND), 2)
+
+
 def single_line(transcript: dict, seconds: float) -> list[Line]:
-    words = transcript_words(transcript)
-    if not words:
+    items = transcript_spans(transcript)
+    if not items:
         return []
-    return [Line(0.0, round(max(seconds, MIN_SECONDS), 2), " ".join(w.text for w in words))]
+    text = " ".join(item.text for item in items)
+    return [Line(0.0, reading_end(text, seconds), text)]
 
 
 def variant_key(clip: dict) -> tuple[int, str]:
@@ -303,7 +369,7 @@ def cmd_chunks(args) -> None:
         transcript = load(base.with_name(base.name + ".json"))
         if transcript is None:
             continue
-        primary = spans(group_words(transcript_words(transcript)))
+        primary = transcript_spans(transcript)
         for a, b in fill_gaps(primary, segments_of(base.with_name(base.name + ".vad.json"))):
             start = max(0.0, a - CHUNK_PAD)
             target = out / media.kind / chunk_name(media.stem, start)
@@ -313,7 +379,51 @@ def cmd_chunks(args) -> None:
     print(f"{written} chunks written under {out}")
 
 
-def build(inventory: dict, audio: Path, chunk_audio: Path, jp_audio: Path) -> dict:
+def replaced_words(text: str, fixes: dict) -> str:
+    for pattern, replacement in fixes.get("words", []):
+        text = re.sub(pattern, replacement, text)
+    return text
+
+
+def respaced(run: list[Line], texts: list[str]) -> list[Line]:
+    if len(texts) == len(run):
+        return [Line(l.start, l.end, text) for l, text in zip(run, texts) if text]
+    start, span = run[0].start, run[-1].end - run[0].start
+    total = sum(len(text) for text in texts)
+    out: list[Line] = []
+    done = 0
+    for text in texts:
+        begin = round(start + span * done / total, 2)
+        done += len(text)
+        out.append(Line(begin, round(start + span * done / total, 2), text))
+    return out
+
+
+def fixed(name: str, lines: list[Line], fixes: dict, used: set[tuple[str, int]]) -> list[Line]:
+    lines = [Line(l.start, l.end, replaced_words(clean(l.text), fixes)) for l in lines]
+    rules = fixes.get("lines", {}).get(name, [])
+    out: list[Line] = []
+    i = 0
+    while i < len(lines):
+        texts = [l.text for l in lines[i:]]
+        hit = next((k for k, rule in enumerate(rules) if rule["from"] and texts[:len(rule["from"])] == rule["from"]), -1)
+        if hit < 0:
+            out.append(lines[i])
+            i += 1
+            continue
+        used.add((name, hit))
+        out += respaced(lines[i:i + len(rules[hit]["from"])], rules[hit]["to"])
+        i += len(rules[hit]["from"])
+    return out
+
+
+def stale_fixes(fixes: dict, used: set[tuple[str, int]]) -> list[str]:
+    return [f"{name}: {' | '.join(rule['from'])}" for name, rules in fixes.get("lines", {}).items()
+            for k, rule in enumerate(rules) if (name, k) not in used]
+
+
+def build(inventory: dict, audio: Path, chunk_audio: Path, jp_audio: Path, fixes: dict,
+          used: set[tuple[str, int]]) -> dict:
     movies: dict[str, list[dict]] = {}
     review: list[dict] = []
     demo_lines: dict[str, list[Line]] = {}
@@ -326,6 +436,7 @@ def build(inventory: dict, audio: Path, chunk_audio: Path, jp_audio: Path) -> di
         jp = jp_speech(segments_of(jp_audio / f"{base}.vad.json"), load(jp_audio / f"{base}.json"))
         es_speech = [Span(a, b, "") for a, b in segments_of(audio / f"{base}.vad.json")]
         lines, missing = media_lines(transcript, chunks, jp, es_speech)
+        lines = fixed(media.name, lines, fixes, used)
         review += [{"file": media.name, "stage": media.stage, "start": round(u.start, 2), "end": round(u.end, 2),
                     "jp": u.text} for u in missing]
         if media.kind == "movie" and lines:
@@ -341,7 +452,7 @@ def build(inventory: dict, audio: Path, chunk_audio: Path, jp_audio: Path) -> di
             continue
         transcript = load(audio / f"voice/{c['sha1'][:12]}.wav.json") if c["kind"] == "voice" else None
         if transcript is not None:
-            texts[c["sha1"]] = single_line(transcript, c["jp_seconds"] or c["seconds"])
+            texts[c["sha1"]] = fixed(c["name"], single_line(transcript, c["jp_seconds"] or c["seconds"]), fixes, used)
     return {"version": 1, "language": "es", "movies": movies, "streams": stream_entries(inventory, texts),
             "review": review}
 
@@ -354,18 +465,24 @@ def stream_entries(inventory: dict, texts: dict[str, list[Line]]) -> dict[str, d
         lines = texts.get(c["sha1"])
         if c["kind"] == "voice" and variant_key(c) in closed:
             source = closed[variant_key(c)]
-            lines = [Line(source[0].start, round(max(c["jp_seconds"] or c["seconds"], MIN_SECONDS), 2), source[0].text)]
+            lines = [Line(source[0].start, reading_end(source[0].text, c["jp_seconds"] or c["seconds"]),
+                          source[0].text)]
         if not lines or c["jp_sector"] < 0:
             continue
         table = streams.setdefault(c["str_file"], {})
+        seconds = max([c["jp_seconds"] or c["seconds"]] + [line.end for line in lines])
         table.setdefault(str(c["jp_sector"]), {"name": c["name"], "kind": c["kind"], "sectors": c["jp_sectors"],
-                                               "seconds": c["jp_seconds"] or c["seconds"],
-                                               "lines": [asdict(line) for line in lines]})
+                                               "seconds": seconds, "lines": [asdict(line) for line in lines]})
     return streams
 
 
 def clean(text: str) -> str:
-    return " ".join(text.split())
+    text = " ".join(text.split())
+    quoted = QUOTED.match(text)
+    if not quoted:
+        return text
+    inner, mark = quoted.groups()
+    return inner if PUNCTUATED.search(inner) else inner + (mark or ".")
 
 
 def to_tsv(subs: dict) -> str:
@@ -381,13 +498,17 @@ def to_tsv(subs: dict) -> str:
 
 def cmd_build(args) -> None:
     inventory = json.loads(Path(args.inventory).read_text())
-    subs = build(inventory, Path(args.audio), Path(args.chunk_audio), Path(args.jp_audio))
+    fixes = load(Path(args.fixes)) or {}
+    used: set[tuple[str, int]] = set()
+    subs = build(inventory, Path(args.audio), Path(args.chunk_audio), Path(args.jp_audio), fixes, used)
     Path(args.out).write_text(json.dumps(subs, indent=1, ensure_ascii=False))
     Path(args.out).with_suffix(".tsv").write_text(to_tsv(subs))
     stream_lines = sum(len(e["lines"]) for t in subs["streams"].values() for e in t.values())
     print(f"{len(subs['movies'])} movies, {sum(len(v) for v in subs['movies'].values())} lines; "
           f"{sum(len(t) for t in subs['streams'].values())} stream clips, {stream_lines} lines; "
-          f"{len(subs['review'])} Japanese lines without Spanish text -> {args.out}")
+          f"{len(subs['review'])} Japanese lines without Spanish text; {len(used)} fixes applied -> {args.out}")
+    for stale in stale_fixes(fixes, used):
+        print(f"fix not applied: {stale}")
 
 
 def main() -> None:
@@ -398,6 +519,7 @@ def main() -> None:
     p.add_argument("--audio", default="../work/subs/audio_es")
     p.add_argument("--chunk-audio", default="../work/subs/audio_es_chunks")
     p.add_argument("--jp-audio", default="../work/subs/audio_jp")
+    p.add_argument("--fixes", default="../work/subs/fixes.json")
     p.add_argument("-o", "--out", default="../work/subs/es.json")
     p.set_defaults(func=cmd_build)
     p = sub.add_parser("chunks")

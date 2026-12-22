@@ -142,8 +142,31 @@ cd ../work/runtime-build
 
 The transcription takes about half an hour on an RTX 4060. `subtitles.py
 build` writes `es.tsv` for the port and `es.json` to review, with the
-Japanese speech that got no Spanish line. Whisper makes mistakes, proper
-names above all.
+Japanese speech that got no Spanish line. Each line is one of Whisper's
+segments, cut only at sentence ends with a pause or when it is too long for
+two rows, and a segment that starts in lowercase continues the line before.
+
+Whisper makes mistakes, proper names above all. `build` applies the
+corrections in `work/subs/fixes.json` (`--fixes`) and reports the ones that
+no longer match:
+
+```json
+{
+ "words": [["\\bMaquino\\b", "Makino"]],
+ "lines": {
+  "movie\\data02.pss": [
+   {"from": ["Ven aquí.", "¿Me oyes?"], "to": ["Ven aquí, ¿me oyes?"]},
+   {"from": ["Ahora...", "No hay tiempo."], "to": ["", "Ahora... no hay tiempo."]}
+  ]
+ }
+}
+```
+
+`words` are regular expressions applied to every line first. `lines` are
+keyed by movie, cutscene (`bgm\sNNdMM.int`) or voice clip and replace a run
+of consecutive lines, written as `es.json` shows them: with as many lines in
+`to` as in `from` each keeps its time and an empty one is dropped, otherwise
+the time of the run is shared out by length.
 
 ### In game
 

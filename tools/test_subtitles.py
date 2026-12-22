@@ -16,6 +16,14 @@ def transcript(*segments: dict) -> dict:
     return {"transcription": list(segments)}
 
 
+def word(text: str, start: float, end: float) -> subtitles.Word:
+    return subtitles.Word(text, start, end, 0.95)
+
+
+def lines_of(data: dict) -> list[subtitles.Line]:
+    return subtitles.timed_lines(subtitles.transcript_spans(data))
+
+
 class SubtitlesTest(unittest.TestCase):
     def test_word_times_skip_punctuation_tokens(self) -> None:
         words = subtitles.segment_words(segment([token(" ¿", 1000), token("Qué", 6340), token(" es", 6500),
@@ -25,7 +33,7 @@ class SubtitlesTest(unittest.TestCase):
         self.assertAlmostEqual(words[1].end, 6.5)
 
     def test_sentences_split_on_pause_and_lines_hold_after_last_word(self) -> None:
-        lines = subtitles.transcript_lines(transcript(segment([
+        lines = lines_of(transcript(segment([
             token(" ¿", 0), token("Quién", 2000), token(" está", 2300), token(" ahí", 2600), token("?", 2600),
             token(" ¿", 3100), token("Quién", 3200), token(" es", 3400), token("?", 3400)])))
         self.assertEqual([l.text for l in lines], ["¿Quién está ahí?", "¿Quién es?"])
@@ -33,10 +41,39 @@ class SubtitlesTest(unittest.TestCase):
         self.assertAlmostEqual(lines[0].end, 3.1)
         self.assertGreaterEqual(round(lines[1].end - lines[1].start, 2), subtitles.MIN_SECONDS)
 
+    def test_a_sentence_is_not_split_on_its_pauses_nor_after_a_trailing_ellipsis(self) -> None:
+        water = segment([token(" Esta", 0), token(" agua", 300), token(" roja", 600), token(" ahora", 2400),
+                         token(" corre", 2700), token(" por", 3000), token(" tus", 3200), token(" venas", 3500),
+                         token(",", 3500), token(" sustituyendo", 5500), token(" a", 5900), token(" la", 6000),
+                         token(" sangre", 6300), token(".", 6300)])
+        shot = segment([token(" Me", 10000), token("...", 10000), token(" me", 11500), token(" acaban", 11800),
+                        token(" de", 12000), token(" disparar", 12300), token(",", 12300), token(" pero", 12600),
+                        token("...", 12600)])
+        self.assertEqual([l.text for l in lines_of(transcript(water, shot))],
+                         ["Esta agua roja ahora corre por tus venas, sustituyendo a la sangre.",
+                          "Me... me acaban de disparar, pero..."])
+
+    def test_whisper_segments_end_sentences_and_lowercase_ones_continue_the_last(self) -> None:
+        lines = lines_of(transcript(
+            segment([token(" Comprendo", 1000)]),
+            segment([token(" Escucha", 1500), token(",", 1500), token(" ven", 1800), token(" conmigo", 2100)]),
+            segment([token(" Aquí", 3000), token("...", 3000)]),
+            segment([token(" no", 4500), token(" estás", 4700), token(" a", 4900), token(" salvo", 5100)])))
+        self.assertEqual([l.text for l in lines], ["Comprendo.", "Escucha, ven conmigo.", "Aquí... no estás a salvo."])
+
+    def test_a_line_too_long_for_two_rows_splits_at_its_best_break(self) -> None:
+        text = ("Me estoy concentrando en lo que nos rodea, así que no puedo cuidarte todo el tiempo "
+                "y tendrás que seguirme sin hacer ruido.")
+        words = [token(" " + w, 500 + 300 * k) for k, w in enumerate(text.split())]
+        lines = lines_of(transcript(segment(words)))
+        self.assertEqual([l.text for l in lines],
+                         ["Me estoy concentrando en lo que nos rodea,",
+                          "así que no puedo cuidarte todo el tiempo y tendrás que seguirme sin hacer ruido."])
+
     def test_credit_hallucinations_and_collapsed_alignments_are_dropped(self) -> None:
         credits = segment([token(" Subtítulos", 500), token(" por", 800), token(" Amara", 1100)])
         collapsed = segment([token(" uno", 6540), token(" dos", 6540), token(" tres", 6540), token(" cuatro", 6540)])
-        self.assertEqual(subtitles.transcript_lines(transcript(credits, collapsed)), [])
+        self.assertEqual(lines_of(transcript(credits, collapsed)), [])
 
     def test_groans_and_text_repeated_at_every_window_are_dropped(self) -> None:
         groan = segment([token(" Ah", 500), token(",", 500), token(" ah", 900), token(",", 900), token(" ah", 1300)])
@@ -44,9 +81,9 @@ class SubtitlesTest(unittest.TestCase):
                  "tokens": [token(" El", 30500), token(" Espíritu", 30900), token(" Santo", 31200)]}
         first = dict(chant, offsets={"from": 0, "to": 1000})
         grunt = segment([token(" ¡Hu", 500), token("ah", 600), token("!", 600), token(" ¡Uff", 900), token("!", 900)])
-        self.assertEqual(subtitles.transcript_lines(transcript(groan, first, chant, grunt)), [])
+        self.assertEqual(lines_of(transcript(groan, first, chant, grunt)), [])
         kept = segment([token(" ¡Ah", 500), token(",", 500), token(" socorro", 900), token("!", 900)])
-        self.assertEqual([l.text for l in subtitles.transcript_lines(transcript(kept))], ["¡Ah, socorro!"])
+        self.assertEqual([l.text for l in lines_of(transcript(kept))], ["¡Ah, socorro!"])
 
     def test_spanish_lines_take_the_time_of_the_nearest_japanese_utterance_in_order(self) -> None:
         es = [subtitles.Span(1.0, 2.0, "a"), subtitles.Span(5.0, 6.0, "b"), subtitles.Span(9.0, 10.0, "c")]
@@ -56,6 +93,13 @@ class SubtitlesTest(unittest.TestCase):
         items, missing = subtitles.retimed(es, jp, [])
         self.assertEqual([(i.start, i.text) for i in items], [(1.8, "a"), (4.2, "b"), (9.5, "c")])
         self.assertEqual([m.text for m in missing], ["う"])
+
+    def test_a_line_spanning_several_japanese_utterances_lasts_as_its_spanish_speech(self) -> None:
+        es = [subtitles.Span(1.0, 5.0, "Me... me acaban de disparar.")]
+        jp = [subtitles.Span(1.2, 1.8, "あ"), subtitles.Span(3.5, 5.6, "い")]
+        items, missing = subtitles.retimed(es, jp, [])
+        self.assertEqual([(i.start, i.end) for i in items], [(1.2, 5.2)])
+        self.assertEqual(missing, [])
 
     def test_lines_without_japanese_speech_near_take_the_spanish_voice_onset(self) -> None:
         es = [subtitles.Span(1.0, 2.0, "a"), subtitles.Span(20.0, 21.0, "b")]
@@ -69,13 +113,44 @@ class SubtitlesTest(unittest.TestCase):
         self.assertEqual([(u.start, u.end, u.text) for u in utterances], [(1.0, 1.4, "なんだあれ"), (3.0, 3.2, "誰だ")])
 
     def test_vad_fill_only_adds_lines_where_the_first_pass_had_none(self) -> None:
-        primary = [subtitles.Span(10.0, 12.0, "¿Quién es?")]
-        fill = [subtitles.Span(10.2, 11.0, "¿Quién?"), subtitles.Span(3.0, 4.0, "¿Qué es eso?")]
-        self.assertEqual([i.text for i in subtitles.with_fill(primary, fill)], ["¿Qué es eso?", "¿Quién es?"])
+        primary = [[word("¿Quién", 10.0, 10.5), word("es?", 11.5, 12.0)]]
+        fill = [[word("¿Quién?", 10.2, 11.0)], [word("¿Qué", 3.0, 3.4), word("es", 3.5, 3.7), word("eso?", 3.8, 4.0)]]
+        merged = subtitles.with_fill(primary, fill)
+        self.assertEqual([subtitles.phrase_text(p) for p in merged], ["¿Qué es eso?", "¿Quién es?"])
 
-    def test_voice_line_lasts_for_the_japanese_clip(self) -> None:
+    def test_voice_line_lasts_for_the_japanese_clip_or_its_reading_time(self) -> None:
         lines = subtitles.single_line(transcript(segment([token(" ¡Socorro", 300), token("!", 1100)])), 2.4)
         self.assertEqual([(l.start, l.end, l.text) for l in lines], [(0.0, 2.4, "¡Socorro!")])
+        long = subtitles.single_line(transcript(segment([token(" No", 100), token(" puedes", 300),
+                                                         token(" levantarte", 500), token(" y", 700),
+                                                         token(" marcharte", 800), token(" así", 900)])), 1.0)
+        self.assertEqual([(l.end, l.text) for l in long], [(2.18, "No puedes levantarte y marcharte así.")])
+
+    def test_a_line_wrapped_in_quotes_loses_them(self) -> None:
+        self.assertEqual(subtitles.clean("«Resistirse es  inútil»."), "Resistirse es inútil.")
+        self.assertEqual(subtitles.clean("«¿Qué?»"), "¿Qué?")
+        self.assertEqual(subtitles.clean("Dijo «no»."), "Dijo «no».")
+
+    def test_fixes_replace_words_and_runs_of_lines_keeping_their_time(self) -> None:
+        fixes = {"words": [["Kyoja", "Kyoya"]],
+                 "lines": {"movie\\data02.pss": [{"from": ["Aquí...", "No estás a salvo."],
+                                                  "to": ["", "Aquí... no estás a salvo."]},
+                                                 {"from": ["Sígueme, Kyoya."], "to": ["Sígueme.", "Rápido, Kyoya."]},
+                                                 {"from": ["Nada."], "to": []},
+                                                 {"from": ["Uno.", "dos."], "to": ["Uno, dos."]}]}}
+        lines = [subtitles.Line(1.0, 2.0, "Aquí..."), subtitles.Line(2.5, 4.0, "No estás a salvo."),
+                 subtitles.Line(5.0, 8.0, "Sígueme, Kyoja."), subtitles.Line(9.0, 10.0, "Nada."),
+                 subtitles.Line(11.0, 12.0, "¿Kyoja?"), subtitles.Line(13.0, 14.0, "Uno."),
+                 subtitles.Line(14.5, 15.0, "dos.")]
+        used: set[tuple[str, int]] = set()
+        out = subtitles.fixed("movie\\data02.pss", lines, fixes, used)
+        self.assertEqual([(l.start, l.end, l.text) for l in out],
+                         [(2.5, 4.0, "Aquí... no estás a salvo."), (5.0, 6.09, "Sígueme."),
+                          (6.09, 8.0, "Rápido, Kyoya."), (11.0, 12.0, "¿Kyoya?"), (13.0, 15.0, "Uno, dos.")])
+        self.assertEqual(used, {("movie\\data02.pss", k) for k in range(4)})
+        self.assertEqual(subtitles.stale_fixes(fixes, {("movie\\data02.pss", 0)}),
+                         ["movie\\data02.pss: Sígueme, Kyoya.", "movie\\data02.pss: Nada.",
+                          "movie\\data02.pss: Uno. | dos."])
 
     def test_both_variants_of_a_voice_take_the_text_of_the_close_one(self) -> None:
         inventory = {"movies": [], "clips": [
