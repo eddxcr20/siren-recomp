@@ -7,6 +7,7 @@
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_vulkan.h"
 
+#include <atomic>
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -29,8 +30,13 @@ bool g_cap_armed;
 Uint64 g_cap_start;
 Sint16 g_cap_base[SDL_GAMEPAD_AXIS_COUNT];
 
-enum { TAB_NONE = -1, TAB_KEYBOARD = 4, TAB_CONTROLLER = 5, TAB_ANALOG = 6 };
+enum { TAB_NONE = -1, TAB_SUBTITLES = 4, TAB_KEYBOARD = 5, TAB_CONTROLLER = 6, TAB_ANALOG = 7 };
 int g_want_tab = TAB_NONE;
+
+std::atomic<int> g_launch{PS2_LAUNCH_OFF};
+bool g_launch_wanted, g_launch_focus;
+ps2_launcher_info g_launch_info;
+bool g_sub_preview;
 
 const ImVec4 ACCENT(0.40f, 0.86f, 0.50f, 1.0f);
 const ImVec4 WARN(1.00f, 0.76f, 0.32f, 1.0f);
@@ -630,6 +636,31 @@ void tab_post() {
     }
 }
 
+const char *const SUB_SAMPLE = "As\xC3\xAD se ver\xC3\xA1n los subt\xC3\xADtulos mientras juegas.";
+
+void tab_subtitles() {
+    const bool have = ps2_subs_enabled() != 0;
+    if (!have)
+        ImGui::TextColored(WARN, "No subtitles are loaded. Start the game with --subs FILE "
+                                 "(tools/subtitles.py build writes work/subs/es.tsv).");
+    ImGui::SeparatorText("Subtitles");
+    if (!have) ImGui::BeginDisabled();
+    bool on = ps2_cfg.subs_on != 0;
+    if (ImGui::Checkbox("Show subtitles", &on)) { ps2_cfg.subs_on = on; changed(0); }
+    help("Draws the Spanish line being spoken at the bottom of the picture. Off keeps the "
+         "voices only; the file stays loaded, so turning it back on is instant.");
+    if (slider_pct("Subtitle size", &ps2_cfg.subs_scale, 0.5f, 2.0f)) changed(0);
+    help("100% is a line 4.8% of the window's height, so the text keeps its size relative "
+         "to the picture in a window or in fullscreen. Long lines wrap onto two rows.");
+    if (ImGui::Button("Default size")) { ps2_cfg.subs_scale = 1.0f; changed(0); }
+    if (!have) ImGui::EndDisabled();
+    if (have && ps2_cfg.subs_on) {
+        ImGui::Spacing();
+        ImGui::TextDisabled("While this page is open a sample line shows at the size chosen.");
+        g_sub_preview = true;
+    }
+}
+
 void tab_keyboard() {
     ImGui::TextWrapped("Click a binding, then press the key you want. Esc cancels; Backspace or a "
                        "right-click clears it. Each key drives one action, so binding a key "
@@ -787,11 +818,38 @@ void draw_fps() {
     ImGui::End();
 }
 
-ImFont *g_sub_font;
+ImFont *g_ui_font, *g_sub_font;
 char g_sub_text[2048];
+const float UI_FONT_PX = 16.0f;
+const float LEGACY_FONT_PX = 13.0f;
 
-void load_sub_font() {
-    static const char *const CANDIDATES[] = {
+template <size_t N>
+ImFont *load_first_font(const char *const (&paths)[N], const char *env, float px, const char *what) {
+    ImGuiIO &io = ImGui::GetIO();
+    for (int i = -1; i < (int)N; i++) {
+        const char *path = i < 0 ? getenv(env) : paths[i];
+        FILE *fp = path && *path ? fopen(path, "rb") : nullptr;
+        if (!fp) continue;
+        fclose(fp);
+        ImFont *f = io.Fonts->AddFontFromFileTTF(path, px);
+        if (!f) continue;
+        ps2_log("ui: %s in %s", what, path);
+        return f;
+    }
+    return nullptr;
+}
+
+void load_fonts() {
+    static const char *const UI[] = {
+        "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+        "/usr/share/fonts/TTF/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "C:\\Windows\\Fonts\\segoeui.ttf",
+    };
+    static const char *const SUBS[] = {
         "/usr/share/fonts/noto/NotoSans-Bold.ttf",
         "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
         "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
@@ -801,17 +859,13 @@ void load_sub_font() {
         "C:\\Windows\\Fonts\\arialbd.ttf",
     };
     ImGuiIO &io = ImGui::GetIO();
-    io.Fonts->AddFontDefault();
-    const char *env = getenv("PS2_SUBS_FONT");
-    for (int i = -1; i < (int)(sizeof CANDIDATES / sizeof *CANDIDATES) && !g_sub_font; i++) {
-        const char *path = i < 0 ? env : CANDIDATES[i];
-        FILE *fp = path ? fopen(path, "rb") : nullptr;
-        if (!fp) continue;
-        fclose(fp);
-        g_sub_font = io.Fonts->AddFontFromFileTTF(path, 32.0f);
-        if (g_sub_font) ps2_log("ui: subtitles in %s", path);
-    }
+    g_ui_font = load_first_font(UI, "PS2_UI_FONT", UI_FONT_PX, "menus");
+    if (!g_ui_font) io.Fonts->AddFontDefault();
+    g_sub_font = load_first_font(SUBS, "PS2_SUBS_FONT", 32.0f, "subtitles");
+    ImGui::GetStyle().FontSizeBase = g_ui_font ? UI_FONT_PX : LEGACY_FONT_PX;
 }
+
+float font_growth() { return ImGui::GetStyle().FontSizeBase / LEGACY_FONT_PX; }
 
 bool after_punctuation(const char *begin, const char *at) {
     if (at - begin >= 3 && !std::memcmp(at - 3, "\xE2\x80\xA6", 3)) return true;
@@ -839,11 +893,12 @@ const char *sub_row_end(ImFont *font, float size, const char *p, const char *end
 }
 
 void draw_subs() {
-    if (!ps2_subs_text(g_sub_text, sizeof g_sub_text)) return;
+    if (g_sub_preview) snprintf(g_sub_text, sizeof g_sub_text, "%s", SUB_SAMPLE);
+    else if (!ps2_subs_text(g_sub_text, sizeof g_sub_text)) return;
     ImGuiIO &io = ImGui::GetIO();
     ImFont *font = g_sub_font ? g_sub_font : ImGui::GetFont();
     ImDrawList *dl = ImGui::GetForegroundDrawList();
-    const float size = std::fmax(16.0f, io.DisplaySize.y * 0.048f);
+    const float size = std::fmax(12.0f, io.DisplaySize.y * 0.048f * ps2_cfg.subs_scale);
     const float wrap = io.DisplaySize.x * 0.86f;
     const float edge = std::fmax(1.0f, size * 0.07f);
     const char *rows[16][2];
@@ -875,9 +930,143 @@ void draw_subs() {
     }
 }
 
+void settings_tabs(float footer, float item_width) {
+    if (!ImGui::BeginTabBar("tabs")) return;
+    static const char *const TABS[] = {
+        "Quick", "Display", "Rendering", "Post-processing", "Subtitles",
+        "Keyboard", "Controller", "Analog & dead zones",
+    };
+    static void (*const PAGES[])() = {
+        tab_quick, tab_display, tab_rendering, tab_post, tab_subtitles,
+        tab_keyboard, tab_controller, tab_analog,
+    };
+    for (int i = 0; i < (int)(sizeof TABS / sizeof *TABS); i++) {
+        ImGuiTabItemFlags f = g_want_tab == i ? ImGuiTabItemFlags_SetSelected : 0;
+        if (ImGui::BeginTabItem(TABS[i], nullptr, f)) {
+            if (ImGui::BeginChild("page", ImVec2(0.0f, -footer))) {
+                if (item_width > 0.0f) ImGui::PushItemWidth(item_width);
+                PAGES[i]();
+                if (item_width > 0.0f) ImGui::PopItemWidth();
+            }
+            ImGui::EndChild();
+            ImGui::EndTabItem();
+        }
+    }
+    g_want_tab = TAB_NONE;
+    ImGui::EndTabBar();
+}
+
+const char *base_name(const char *path) {
+    const char *slash = std::strrchr(path, '/');
+    const char *back = std::strrchr(path, '\\');
+    if (back > slash) slash = back;
+    return slash ? slash + 1 : path;
+}
+
+void info_row(const char *label, const char *value, const char *path) {
+    ImGui::TableNextRow();
+    ImGui::TableSetColumnIndex(0);
+    ImGui::TextDisabled("%s", label);
+    ImGui::TableSetColumnIndex(1);
+    ImGui::TextWrapped("%s", value);
+    if (path) ImGui::SetItemTooltip("%s", path);
+}
+
+void launcher_game_panel() {
+    const ps2_launcher_info &in = g_launch_info;
+    ImGui::SeparatorText("Game");
+    if (ImGui::BeginTable("game", 2, ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("label", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
+        info_row("Disc", in.disc ? base_name(in.disc) : "none", in.disc);
+        info_row("Voices", in.undub ? "Japanese" : "Spanish", in.undub);
+        if (in.undub && in.jp_disc) info_row("Japanese disc", base_name(in.jp_disc), in.jp_disc);
+        char subs[96];
+        if (ps2_subs_enabled())
+            snprintf(subs, sizeof subs, "%s, %zu lines", in.subs ? base_name(in.subs) : "loaded",
+                     ps2_subs_line_count());
+        else
+            snprintf(subs, sizeof subs, "none");
+        info_row("Subtitles", subs, in.subs);
+        ImGui::EndTable();
+    }
+    if (!in.disc)
+        ImGui::TextColored(WARN, "No disc was given (--disc ISO): the game cannot start.");
+
+    ImGui::Spacing();
+    ImGui::Spacing();
+    const float w = ImGui::GetContentRegionAvail().x;
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.22f, 0.48f, 0.29f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.29f, 0.60f, 0.37f, 1.0f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.34f, 0.70f, 0.43f, 1.0f));
+    if (g_launch_focus) {
+        ImGui::SetKeyboardFocusHere();
+        g_launch_focus = false;
+    }
+    ImFont *big = g_sub_font ? g_sub_font : ImGui::GetFont();
+    ImGui::PushFont(big, ImGui::GetStyle().FontSizeBase * 1.5f);
+    bool play = ImGui::Button("Play", ImVec2(w, ImGui::GetFrameHeight() * 1.6f));
+    ImGui::PopFont();
+    ImGui::PopStyleColor(3);
+    static int frames;
+    const char *autoplay = getenv("PS2_LAUNCHER_PLAY");
+    if (autoplay && ++frames == atoi(autoplay)) play = true;
+    if (play) {
+        if (ps2_settings_save_pending()) ps2_settings_save();
+        ImGuiIO &io = ImGui::GetIO();
+        io.ClearEventsQueue();
+        io.ClearInputKeys();
+        io.ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+        g_launch.store(PS2_LAUNCH_PLAY);
+        ps2_log("launcher: play");
+    }
+    if (ImGui::Button("Quit", ImVec2(w, 0.0f))) {
+        if (ps2_settings_save_pending()) ps2_settings_save();
+        g_launch.store(PS2_LAUNCH_QUIT);
+        ps2_log("launcher: quit");
+    }
+    ImGui::Spacing();
+    ImGui::TextWrapped("Settings apply as you change them and are kept for the next time. "
+                       "F4 opens them again while playing.");
+}
+
+void draw_launcher() {
+    const ImGuiViewport *vp = ImGui::GetMainViewport();
+    const float em = ImGui::GetFontSize();
+    const ImVec2 pad = ImGui::GetStyle().WindowPadding;
+    const float side = std::fmax(pad.x, (vp->WorkSize.x - em * 88.0f) * 0.5f);
+    ImGui::SetNextWindowPos(vp->WorkPos);
+    ImGui::SetNextWindowSize(vp->WorkSize);
+    const ImGuiWindowFlags wf = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove
+                              | ImGuiWindowFlags_NoSavedSettings
+                              | ImGuiWindowFlags_NoBringToFrontOnFocus;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(side, pad.y * 1.5f));
+    const bool shown = ImGui::Begin("##launcher", nullptr, wf);
+    ImGui::PopStyleVar();
+    if (shown) {
+        ImFont *big = g_sub_font ? g_sub_font : ImGui::GetFont();
+        ImGui::PushFont(big, ImGui::GetStyle().FontSizeBase * 2.2f);
+        ImGui::TextColored(ACCENT, "FORBIDDEN SIREN");
+        ImGui::PopFont();
+        ImGui::TextDisabled("Static recompilation of the PlayStation 2 game (PAL Spain, SCES-52330)");
+        ImGui::Spacing();
+        const float footer = ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y * 2.0f;
+        const float left = em * 20.0f;
+        if (ImGui::BeginChild("game", ImVec2(left, -footer), ImGuiChildFlags_Borders))
+            launcher_game_panel();
+        ImGui::EndChild();
+        ImGui::SameLine(0.0f, em * 1.5f);
+        if (ImGui::BeginChild("settings", ImVec2(0.0f, -footer))) settings_tabs(0.0f, em * 24.0f);
+        ImGui::EndChild();
+        ImGui::Separator();
+        ImGui::TextDisabled("F11 or Alt+Enter toggles fullscreen  |  %s", ps2_settings_path());
+    }
+    ImGui::End();
+}
+
 void draw_menu() {
     ImGuiIO &io = ImGui::GetIO();
-    float s = g_dpi * ps2_cfg.ui_scale;
+    float s = g_dpi * ps2_cfg.ui_scale * font_growth();
     ImVec2 size(std::fmin(io.DisplaySize.x * 0.94f, 880.0f * s),
                 std::fmin(io.DisplaySize.y * 0.92f, 700.0f * s));
     ImGui::SetNextWindowSize(size, ImGuiCond_Appearing);
@@ -885,26 +1074,7 @@ void draw_menu() {
     bool open = true;
     if (ImGui::Begin("Forbidden Siren - Settings###ps2settings", &open, ImGuiWindowFlags_NoCollapse)) {
         float footer = ImGui::GetTextLineHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y * 2.0f;
-        if (ImGui::BeginTabBar("tabs")) {
-            static const char *const TABS[] = {
-                "Quick", "Display", "Rendering", "Post-processing",
-                "Keyboard", "Controller", "Analog & dead zones",
-            };
-            static void (*const PAGES[])() = {
-                tab_quick, tab_display, tab_rendering, tab_post,
-                tab_keyboard, tab_controller, tab_analog,
-            };
-            for (int i = 0; i < 7; i++) {
-                ImGuiTabItemFlags f = g_want_tab == i ? ImGuiTabItemFlags_SetSelected : 0;
-                if (ImGui::BeginTabItem(TABS[i], nullptr, f)) {
-                    if (ImGui::BeginChild("page", ImVec2(0.0f, -footer))) PAGES[i]();
-                    ImGui::EndChild();
-                    ImGui::EndTabItem();
-                }
-            }
-            g_want_tab = TAB_NONE;
-            ImGui::EndTabBar();
-        }
+        settings_tabs(footer, ImGui::GetFontSize() * 24.0f);
         ImGui::Separator();
         ImGui::TextDisabled("F4 or Esc closes  |  F11 or Alt+Enter toggles fullscreen  |  %s",
                             ps2_settings_path());
@@ -930,7 +1100,7 @@ int ps2_ui_init(const ps2_ui_init_info *info) {
     g_dpi = SDL_GetWindowDisplayScale(info->window);
     if (!(g_dpi > 0.0f)) g_dpi = 1.0f;
     apply_style();
-    if (ps2_subs_enabled()) load_sub_font();
+    load_fonts();
     ImGui::GetStyle().ScaleAllSizes(g_dpi);
     ImGui::GetStyle().FontScaleDpi = g_dpi;
 
@@ -963,8 +1133,14 @@ int ps2_ui_init(const ps2_ui_init_info *info) {
     }
     g_init = true;
     ps2_log("ui: Dear ImGui %s ready -- F4 opens the settings menu", IMGUI_VERSION);
+    if (g_launch_wanted) {
+        io.ConfigFlags &= ~ImGuiConfigFlags_NoMouseCursorChange;
+        g_launch_focus = true;
+        g_launch.store(PS2_LAUNCH_SHOWN);
+        ps2_log("launcher: shown");
+    }
     if (const char *e = getenv("PS2_UI_OPEN")) {
-        ps2_ui_set_visible(1);
+        if (!g_launch_wanted) ps2_ui_set_visible(1);
         g_want_tab = atoi(e);
     }
     return 0;
@@ -980,6 +1156,15 @@ void ps2_ui_shutdown(void) {
 }
 
 int ps2_ui_visible(void) { return g_init && g_visible; }
+
+void ps2_ui_launcher_request(const ps2_launcher_info *info) {
+    g_launch_info = *info;
+    g_launch_wanted = true;
+}
+
+int ps2_ui_launcher_state(void) { return g_launch.load(); }
+
+int ps2_ui_launcher_active(void) { return g_launch.load() == PS2_LAUNCH_SHOWN; }
 
 void ps2_ui_set_visible(int on) {
     if (!g_init || (on != 0) == g_visible) return;
@@ -1002,6 +1187,15 @@ int ps2_ui_blocks_game_input(void) {
 
 int ps2_ui_event(const SDL_Event *e) {
     if (!g_init) return 0;
+    if (ps2_ui_launcher_active()) {
+        if (g_cap != CAP_NONE && capture_event(e)) return 1;
+        const bool key = e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP;
+        if (e->type == SDL_EVENT_KEY_DOWN
+            && (e->key.key == SDLK_F11 || (e->key.key == SDLK_RETURN && (e->key.mod & SDL_KMOD_ALT))))
+            return 0;
+        ImGui_ImplSDL3_ProcessEvent(e);
+        return key;
+    }
     if (e->type == SDL_EVENT_KEY_DOWN && e->key.key == SDLK_F4 && !e->key.repeat) {
         ps2_ui_set_visible(!g_visible);
         return 1;
@@ -1021,7 +1215,9 @@ int ps2_ui_event(const SDL_Event *e) {
 }
 
 void ps2_ui_draw(VkCommandBuffer cmd) {
-    if (!g_init || (!g_visible && !ps2_cfg.show_fps && !ps2_subs_enabled())) return;
+    const bool launcher = ps2_ui_launcher_active() != 0;
+    const bool subs = ps2_subs_enabled() && ps2_cfg.subs_on;
+    if (!g_init || (!g_visible && !launcher && !ps2_cfg.show_fps && !subs)) return;
     ImGuiIO &io = ImGui::GetIO();
     if (g_cap == CAP_PAD) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableGamepad;
     else io.ConfigFlags |= ImGuiConfigFlags_NavEnableGamepad;
@@ -1031,12 +1227,18 @@ void ps2_ui_draw(VkCommandBuffer cmd) {
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
-    if (ps2_cfg.show_fps) draw_fps();
-    if (ps2_subs_enabled()) draw_subs();
-    if (g_visible) {
-        draw_menu();
+    g_sub_preview = false;
+    if (launcher) {
+        draw_launcher();
         draw_capture_popup();
+    } else {
+        if (ps2_cfg.show_fps) draw_fps();
+        if (g_visible) {
+            draw_menu();
+            draw_capture_popup();
+        }
     }
+    if (subs && (g_sub_preview || !launcher)) draw_subs();
     ImGui::Render();
     ImGui_ImplVulkan_RenderDrawData(ImGui::GetDrawData(), cmd);
 }

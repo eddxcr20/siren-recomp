@@ -186,6 +186,8 @@ void ps2_settings_defaults(ps2_settings *s) {
     s->deadzone = 0.0f;
     s->axis_scale = 1.33f;
     s->button_deadzone = 0.0f;
+    s->subs_on = 1;
+    s->subs_scale = 1.0f;
 }
 
 static float clampf(float v, float lo, float hi) {
@@ -234,6 +236,8 @@ static void sanitize(ps2_settings *s) {
     s->button_deadzone = clampf(s->button_deadzone, 0.0f, 1.0f);
     s->invert[0] = clampi(s->invert[0], 0, 3);
     s->invert[1] = clampi(s->invert[1], 0, 3);
+    s->subs_on = s->subs_on != 0;
+    s->subs_scale = clampf(s->subs_scale, 0.5f, 2.0f);
 }
 
 typedef struct {
@@ -279,6 +283,8 @@ static const cfg_field fields[] = {
     FF("analog", "button_deadzone", button_deadzone, "PCSX2 Button/Trigger Deadzone, 0..1"),
     FI("analog", "invert_left", invert[0], "0 none, 1 left/right, 2 up/down, 3 both"),
     FI("analog", "invert_right", invert[1], "0 none, 1 left/right, 2 up/down, 3 both"),
+    FI("subtitles", "enabled", subs_on, "1 draw the subtitles given with --subs"),
+    FF("subtitles", "size", subs_scale, "0.5..2; 1 = 4.8% of the window height"),
 };
 
 void ps2_settings_disable_file(void) {
@@ -390,8 +396,8 @@ void ps2_settings_save(void) {
     f = fopen(tmp, "w");
     if (!f) { ps2_log("settings: cannot write %s", tmp); return; }
     fprintf(f, "# Forbidden Siren recompiled -- settings.\n"
-               "# Written by the in-game menu (F4).  Hand edits are kept as long as\n"
-               "# each line stays key = value; unknown keys are ignored.\n");
+               "# Written by the launcher and the in-game menu (F4).  Hand edits are\n"
+               "# kept as long as each line stays key = value; unknown keys are ignored.\n");
     for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
         const cfg_field *fd = &fields[i];
         char val[32];

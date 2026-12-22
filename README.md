@@ -163,11 +163,18 @@ line and every comment; `review` keeps what the sheets already have. The
 variants of a voice take the text of its close (`c`) take, which is the one
 corrected.
 
-### In game
+### Launcher and in game
 
+- The port opens on a launcher with the game it will run (disc, voices,
+  subtitles), **Play** and every setting: graphics, display, subtitles (on or
+  off, and their size), keyboard and controller bindings, dead zones. Settings
+  apply as they change and are kept in `siren_settings.ini` next to the
+  executable (`PS2_SETTINGS_FILE` keeps them elsewhere). `--no-launcher`
+  starts the game at once; runs with `--hidden`, `--vblanks`,
+  `PS2_PAD_SCRIPT` or `PS2_PAD_PLAY` skip it as well.
 - Controllers are read through SDL3 and can be plugged in while it runs.
-- **F4** opens the settings menu, which also has the keyboard and controller
-  bindings. **F11** or **Alt+Enter** toggles full screen; **Esc** quits.
+- **F4** opens the same settings in game. **F11** or **Alt+Enter** toggles
+  full screen; **Esc** quits.
 - The memory card is a file in `saves/` under the working directory; set
   `PS2_SAVE_DIR` to keep it elsewhere.
 - For bug reports, **F8** writes a full machine snapshot to `out/snap_NNN/`

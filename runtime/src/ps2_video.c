@@ -406,6 +406,7 @@ static VkBuffer swap_buf;
 static VkDeviceMemory swap_mem;
 static void *swap_ptr;
 static u32 swap_w, swap_h;
+static int swap_copy_once;
 
 static VkPhysicalDeviceMemoryProperties memprops;
 static int vk_ready;
@@ -3981,7 +3982,7 @@ static void present_frame(VkCommandBuffer cmd, u32 image_index) {
     ps2_ui_draw(cmd);
     vkCmdEndRendering(cmd);
 
-    if (swap_buf && getenv("PS2_DUMP_SWAP")) {
+    if (swap_buf && (getenv("PS2_DUMP_SWAP") || swap_copy_once)) {
         VkBufferImageCopy sr;
         barrier(cmd, swap_images[image_index], VK_IMAGE_ASPECT_COLOR_BIT,
                 VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -4660,6 +4661,34 @@ static void pump_events(void) {
     poll_input();
 }
 
+static int write_ppm(const char *path, const u8 *px, u32 ox, u32 oy,
+                     u32 w, u32 h);
+
+static void launcher_shot(const char *path) {
+    u32 keep = read_w;
+    pthread_mutex_lock(&gpu_lock);
+    vkDeviceWaitIdle(dev);
+    read_w = swap_w;
+    if (swap_w && write_ppm(path, (const u8 *)swap_ptr, 0, 0, swap_w, swap_h) == 0)
+        ps2_log("launcher: screen written to %s (%ux%u, swapchain byte order)",
+                path, swap_w, swap_h);
+    read_w = keep;
+    pthread_mutex_unlock(&gpu_lock);
+}
+
+static void launcher_frame(void) {
+    static u64 next_ns, n;
+    const char *shot = getenv("PS2_LAUNCHER_SHOT");
+    u64 now = vk_mono_ns();
+    if (now < next_ns) SDL_DelayNS(next_ns - now);
+    next_ns = vk_mono_ns() + 16666667ull;
+    present_blank = 1;
+    swap_copy_once = shot && *shot && ++n == 60;
+    replay_frame();
+    if (swap_copy_once) launcher_shot(shot);
+    swap_copy_once = 0;
+}
+
 static void *renderer_main(void *arg) {
     (void)arg;
     render_tid = SDL_GetCurrentThreadID();
@@ -4734,6 +4763,11 @@ static void *renderer_main(void *arg) {
             pipe_cache_save(0);
         pthread_mutex_lock(&list_lock);
         if (renderer_running <= 0) { pthread_mutex_unlock(&list_lock); break; }
+        if (!frame_requested && ps2_ui_launcher_active()) {
+            pthread_mutex_unlock(&list_lock);
+            launcher_frame();
+            continue;
+        }
         if (!frame_requested) {
             clock_gettime(CLOCK_REALTIME, &ts);
             ts.tv_nsec += 4 * 1000 * 1000;

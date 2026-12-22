@@ -9,6 +9,7 @@
 #include "ps2_gfxq.h"
 #include "ps2_vfs.h"
 #include "ps2_subs.h"
+#include "ps2_ui.h"
 #include "ps2_vk_handoff.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -375,7 +376,7 @@ int main(int argc, char **argv) {
     u32 vu_bench_reps = 5;
     int want_gs_test = 0, want_hle_test = 0, want_vk_test = 0;
     int want_autoplay = 0, want_deint = 1;
-    int want_hidden = 0;
+    int want_hidden = 0, want_launcher = 1;
     const char *cap_path = NULL;
     int cap_frames = -1, cap_level = -1;
     long cap_at = -1;
@@ -407,6 +408,7 @@ int main(int argc, char **argv) {
             read_sectors = argv[++i];
         else if (!strcmp(argv[i], "--novideo")) want_video = 0;
         else if (!strcmp(argv[i], "--hidden")) want_hidden = 1;
+        else if (!strcmp(argv[i], "--no-launcher")) want_launcher = 0;
         else if (!strcmp(argv[i], "--gs-test")) want_gs_test = 1;
         else if (!strcmp(argv[i], "--hle-test")) want_hle_test = 1;
         else if (!strcmp(argv[i], "--vif-test")) want_vif_test = 1;
@@ -458,7 +460,7 @@ int main(int argc, char **argv) {
                    "          [--undub OVERLAY --jp-disc ISO] [--subs FILE]\n"
                    "          [--read-sectors LBA:COUNT:FILE]\n"
                    "          [--vblanks N] [--watchdog N] [--seconds S]\n"
-                   "          [--novideo] [--hidden] [--verbose] [--profile]\n"
+                   "          [--novideo] [--hidden] [--no-launcher] [--verbose] [--profile]\n"
                    "          [--autoplay] [--gs-test] [--hle-test] [--vk-test]\n"
                    "          [--ipu-test FILE.ipu [--ipu-frames N]]\n"
                    "          [--vu-test] [--vu-bench CAPTURE [--vu-bench-reps N]]\n"
@@ -473,6 +475,9 @@ int main(int argc, char **argv) {
                    "  --subs        draw the subtitles of FILE (tools/subtitles.py\n"
                    "                build writes it as es.tsv); --subs-test checks\n"
                    "                the timing and exits\n"
+                   "  --no-launcher start the game at once; the settings screen before\n"
+                   "                it is also skipped with --hidden, --vblanks and a\n"
+                   "                PS2_PAD_SCRIPT or PS2_PAD_PLAY run\n"
                    "  --read-sectors  write sectors of the disc as the game sees\n"
                    "                it (overlay included) to FILE and exit\n"
                    "  --capture     where F6 writes; default out/capture.gscap\n"
@@ -563,8 +568,6 @@ int main(int argc, char **argv) {
     ps2_cdvd_rpc_register();
     ps2_iop_services_register();
     ps2_pad_init();
-    ps2_kernel_init();
-    ps2_pad_autoplay(want_autoplay);
     ps2_gs_deinterlace(!want_deint);
     if (cap_path || cap_frames >= 0 || cap_level >= 0 || cap_at >= 0) {
         ps2_mkdir_p("out");
@@ -593,11 +596,26 @@ int main(int argc, char **argv) {
     if (subs && ps2_subs_load(subs) != 0) return 1;
     ps2_settings_load();
     ps2_video_hidden(want_hidden);
+    if (want_video && want_launcher && !want_hidden && !max_vblanks
+        && !getenv("PS2_PAD_SCRIPT") && !getenv("PS2_PAD_PLAY")) {
+        ps2_launcher_info li = { disc, jp_disc, undub, subs };
+        ps2_ui_launcher_request(&li);
+    }
     if (want_video && ps2_video_init("Forbidden Siren", 640, 448) != 0) {
         ps2_log("warning: no video output; running headless");
         want_video = 0;
     }
     video_active = want_video;
+    if (want_video && ps2_ui_launcher_active()) {
+        while (ps2_ui_launcher_active() && !ps2_vk_closed()) usleep(10000);
+        if (ps2_ui_launcher_state() != PS2_LAUNCH_PLAY || ps2_vk_closed()) {
+            ps2_log("launcher: closed without starting the game");
+            ps2_video_shutdown();
+            return 0;
+        }
+    }
+    ps2_kernel_init();
+    ps2_pad_autoplay(want_autoplay);
     ps2_audio_start();
 
     ps2_cpu.r[29].ud[0] = 0x01FFFF00u;

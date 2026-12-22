@@ -64,6 +64,8 @@ typedef struct ps2_settings {
     float axis_scale;
     float button_deadzone;
     int   invert[2];
+    int   subs_on;
+    float subs_scale;
 } ps2_settings;
 
 extern ps2_settings ps2_cfg;

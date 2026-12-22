@@ -318,6 +318,7 @@ void ps2_subs_stream_start(u32 lbn) { ps2_subs_stream_start_at(lbn, now_seconds(
 void ps2_subs_stream_stop(void) { ps2_subs_stream_stop_at(now_seconds()); }
 size_t ps2_subs_text(char *out, size_t cap) { return ps2_subs_text_at(now_seconds(), out, cap); }
 int ps2_subs_enabled(void) { return nentries != 0; }
+size_t ps2_subs_line_count(void) { return nlines; }
 void ps2_subs_set_lookup(ps2_subs_lookup lookup) { lookup_fn = lookup; resolved = 0; }
 
 int ps2_subs_load(const char *path) {
