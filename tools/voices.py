@@ -2,6 +2,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -206,8 +207,9 @@ def cmd_extract(args) -> None:
             continue
         seen.add(c["sha1"])
         target = out / c["kind"] / f"{c['sha1'][:12]}.wav"
-        if not target.exists():
-            jobs.append((str(root), c["str_file"], c["sector"], c["sectors"], c["channels"], c["rate"], str(target)))
+        sector, sectors = (c["jp_sector"], c["jp_sectors"]) if args.japanese else (c["sector"], c["sectors"])
+        if not target.exists() and sector >= 0:
+            jobs.append((str(root), c["str_file"], sector, sectors, c["channels"], c["rate"], str(target)))
     movie_jobs = []
     if "movie" in kinds:
         for m in inventory["movies"]:
@@ -228,7 +230,8 @@ def transcribe_command(args, files: list[str]) -> list[str]:
     if args.dtw:
         command += ["-dtw", args.dtw, "-nfa"]
     if args.vad_model:
-        command += ["--vad", "-vm", f"/models/{args.vad_model}"]
+        command += ["--vad", "-vm", f"/models/{args.vad_model}", "-vt", str(args.vad_threshold),
+                    "-vsd", str(args.vad_min_silence_ms), "-vp", str(args.vad_pad_ms), "-vspd", str(args.vad_min_speech_ms)]
     for name in files:
         command += ["-f", f"/audio/{name}"]
     return command
@@ -247,6 +250,36 @@ def cmd_transcribe(args) -> None:
     print(f"{len(files)} files transcribed under {audio}")
 
 
+SEGMENT_LINE = re.compile(r"Speech segment \d+: start = ([\d.]+), end = ([\d.]+)")
+
+
+def parse_segments(text: str) -> list[list[float]]:
+    return [[round(float(a) / 100, 2), round(float(b) / 100, 2)] for a, b in SEGMENT_LINE.findall(text)]
+
+
+def segments_command(args, files: list[str]) -> list[str]:
+    audio = Path(args.audio).resolve()
+    models = Path(args.models).resolve()
+    tool = (f"whisper-vad-speech-segments -vm /models/{args.vad_model} -np -vt {args.vad_threshold} "
+            f"-vsd {args.vad_min_silence_ms} -vp {args.vad_pad_ms} -vspd {args.vad_min_speech_ms}")
+    script = "; ".join(f'{tool} -f "/audio/{name}" > "/audio/{name}.vad.txt" 2>/dev/null' for name in files)
+    return ["docker", "run", "--rm", "--gpus", "all", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}",
+            "-v", f"{models}:/models:ro", "-v", f"{audio}:/audio", "--entrypoint", "bash", args.image, "-c", script]
+
+
+def cmd_segments(args) -> None:
+    audio = Path(args.audio)
+    files = sorted(str(p.relative_to(audio)) for p in audio.glob("*/*.wav")
+                   if args.force or not p.with_name(p.name + ".vad.txt").exists())
+    if files:
+        subprocess.run(segments_command(args, files), check=True)
+    for name in files:
+        txt = audio / f"{name}.vad.txt"
+        (audio / f"{name}.vad.json").write_text(json.dumps(parse_segments(txt.read_text())))
+        txt.unlink()
+    print(f"{len(files)} files segmented under {audio}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     sub = parser.add_subparsers(required=True)
@@ -260,6 +293,7 @@ def main() -> None:
     p.add_argument("--root", default="../work/es")
     p.add_argument("-o", "--out", default="../work/subs/audio_es")
     p.add_argument("--kinds", default="demo,voice,movie")
+    p.add_argument("--japanese", action="store_true")
     p.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     p.set_defaults(func=cmd_extract)
     p = sub.add_parser("transcribe")
@@ -267,6 +301,10 @@ def main() -> None:
     p.add_argument("--models", required=True)
     p.add_argument("--model", default="ggml-large-v3-turbo.bin")
     p.add_argument("--vad-model", default="")
+    p.add_argument("--vad-threshold", type=float, default=0.3)
+    p.add_argument("--vad-min-silence-ms", type=int, default=300)
+    p.add_argument("--vad-pad-ms", type=int, default=200)
+    p.add_argument("--vad-min-speech-ms", type=int, default=100)
     p.add_argument("--dtw", default="large.v3.turbo")
     p.add_argument("--image", default="ghcr.io/ggml-org/whisper.cpp:main-cuda")
     p.add_argument("--language", default="es")
@@ -274,6 +312,17 @@ def main() -> None:
     p.add_argument("--force", action="store_true")
     p.add_argument("--print", action="store_true")
     p.set_defaults(func=cmd_transcribe)
+    p = sub.add_parser("segments")
+    p.add_argument("--audio", default="../work/subs/audio_jp")
+    p.add_argument("--models", required=True)
+    p.add_argument("--vad-model", default="ggml-silero-v5.1.2.bin")
+    p.add_argument("--vad-threshold", type=float, default=0.3)
+    p.add_argument("--vad-min-silence-ms", type=int, default=300)
+    p.add_argument("--vad-pad-ms", type=int, default=30)
+    p.add_argument("--vad-min-speech-ms", type=int, default=150)
+    p.add_argument("--image", default="ghcr.io/ggml-org/whisper.cpp:main-cuda")
+    p.add_argument("--force", action="store_true")
+    p.set_defaults(func=cmd_segments)
     args = parser.parse_args()
     args.func(args)
 

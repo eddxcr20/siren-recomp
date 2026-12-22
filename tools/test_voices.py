@@ -23,15 +23,22 @@ class VoicesTest(unittest.TestCase):
 
     def test_transcribe_command_runs_offline_and_lists_every_file(self) -> None:
         args = argparse.Namespace(audio="/tmp/a", models="/tmp/m", model="m.bin", vad_model="v.bin",
-                                  image="img", language="es", threads=4, dtw="large.v3.turbo")
+                                  image="img", language="es", threads=4, dtw="large.v3.turbo",
+                                  vad_threshold=0.3, vad_min_silence_ms=300, vad_pad_ms=200, vad_min_speech_ms=100)
         command = voices.transcribe_command(args, ["voice/x.wav", "movie/y.wav"])
         self.assertIn("none", command[command.index("--network") + 1])
         self.assertEqual(command[command.index("-l") + 1], "es")
         self.assertEqual([command[i + 1] for i, a in enumerate(command) if a == "-f"],
                          ["/audio/voice/x.wav", "/audio/movie/y.wav"])
         self.assertIn("/models/v.bin", command)
+        self.assertEqual(command[command.index("-vt") + 1], "0.3")
         self.assertEqual(command[command.index("-dtw") + 1], "large.v3.turbo")
         self.assertIn("-nfa", command)
+
+    def test_speech_segments_come_in_centiseconds(self) -> None:
+        text = "Detected 2 speech segments:\nSpeech segment 0: start = 2317.00, end = 2377.00\n" \
+               "Speech segment 1: start = 2983.00, end = 3030.00\n"
+        self.assertEqual(voices.parse_segments(text), [[23.17, 23.77], [29.83, 30.3]])
 
 
 if __name__ == "__main__":
