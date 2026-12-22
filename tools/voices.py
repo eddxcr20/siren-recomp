@@ -163,14 +163,14 @@ def mono_pcm(left: list[int] | array, right: list[int] | array | None) -> bytes:
     return array("h", ((left[i] + right[i]) >> 1 for i in range(n))).tobytes()
 
 
-def write_wav(pcm: bytes, rate: int, path: Path) -> None:
+def write_wav(pcm: bytes, rate: int, path: Path, out_rate: int) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", str(rate), "-ac", "1", "-i", "-",
-                    "-ar", str(WHISPER_RATE), str(path)], input=pcm, check=True)
+                    "-ar", str(out_rate or rate), str(path)], input=pcm, check=True)
 
 
-def clip_job(job: tuple[str, str, int, int, int, int, str]) -> str:
-    root, str_file, sector, sectors, channels, rate, target = job
+def clip_job(job: tuple[str, str, int, int, int, int, str, int]) -> str:
+    root, str_file, sector, sectors, channels, rate, target, out_rate = job
     data = DirSource(Path(root)).read(str_file)
     raw = trimmed(data, (sector, sector + sectors))
     if channels == 1:
@@ -178,12 +178,12 @@ def clip_job(job: tuple[str, str, int, int, int, int, str]) -> str:
     else:
         left, right = decode_interleaved(raw, 2, STEREO_INTERLEAVE)
         pcm = mono_pcm(left, right)
-    write_wav(pcm, rate, Path(target))
+    write_wav(pcm, rate, Path(target), out_rate)
     return target
 
 
-def movie_job(job: tuple[str, str, str]) -> str:
-    root, name, target = job
+def movie_job(job: tuple[str, str, str, int]) -> str:
+    root, name, target, out_rate = job
     info, body = read_body(DirSource(Path(root)).read(name))
     left = array("h")
     right = array("h")
@@ -191,7 +191,7 @@ def movie_job(job: tuple[str, str, str]) -> str:
     for base in range(0, len(body) - block + 1, block):
         left.frombytes(body[base:base + info.interleave])
         right.frombytes(body[base + info.interleave:base + 2 * info.interleave])
-    write_wav(mono_pcm(left, right), info.rate, Path(target))
+    write_wav(mono_pcm(left, right), info.rate, Path(target), out_rate)
     return target
 
 
@@ -209,13 +209,13 @@ def cmd_extract(args) -> None:
         target = out / c["kind"] / f"{c['sha1'][:12]}.wav"
         sector, sectors = (c["jp_sector"], c["jp_sectors"]) if args.japanese else (c["sector"], c["sectors"])
         if not target.exists() and sector >= 0:
-            jobs.append((str(root), c["str_file"], sector, sectors, c["channels"], c["rate"], str(target)))
+            jobs.append((str(root), c["str_file"], sector, sectors, c["channels"], c["rate"], str(target), args.rate))
     movie_jobs = []
     if "movie" in kinds:
         for m in inventory["movies"]:
             target = out / "movie" / (m["name"].split("\\")[-1][:-4] + ".wav")
             if not target.exists():
-                movie_jobs.append((str(root), m["name"], str(target)))
+                movie_jobs.append((str(root), m["name"], str(target), args.rate))
     with ProcessPoolExecutor(max_workers=args.jobs) as pool:
         done = len(list(pool.map(clip_job, jobs))) + len(list(pool.map(movie_job, movie_jobs)))
     print(f"{done} files written under {out}")
@@ -294,6 +294,7 @@ def main() -> None:
     p.add_argument("-o", "--out", default="../work/subs/audio_es")
     p.add_argument("--kinds", default="demo,voice,movie")
     p.add_argument("--japanese", action="store_true")
+    p.add_argument("--rate", type=int, default=WHISPER_RATE, help="output rate; 0 keeps the game's")
     p.add_argument("-j", "--jobs", type=int, default=os.cpu_count())
     p.set_defaults(func=cmd_extract)
     p = sub.add_parser("transcribe")

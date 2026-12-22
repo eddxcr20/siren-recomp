@@ -131,26 +131,35 @@ class SubtitlesTest(unittest.TestCase):
         self.assertEqual(subtitles.clean("«¿Qué?»"), "¿Qué?")
         self.assertEqual(subtitles.clean("Dijo «no»."), "Dijo «no».")
 
-    def test_fixes_replace_words_and_runs_of_lines_keeping_their_time(self) -> None:
-        fixes = {"words": [["Kyoja", "Kyoya"]],
-                 "lines": {"movie\\data02.pss": [{"from": ["Aquí...", "No estás a salvo."],
-                                                  "to": ["", "Aquí... no estás a salvo."]},
-                                                 {"from": ["Sígueme, Kyoya."], "to": ["Sígueme.", "Rápido, Kyoya."]},
-                                                 {"from": ["Nada."], "to": []},
-                                                 {"from": ["Uno.", "dos."], "to": ["Uno, dos."]}]}}
+    def test_review_rows_replace_join_split_and_drop_lines_keeping_their_time(self) -> None:
+        name = "movie\\data02.pss"
+        review = {name: {("Aquí...", 0): ("Aquí... no estás a salvo.", ""), ("No estás a salvo.", 0): ("+", ""),
+                         ("Sígueme, Kyoja.", 0): ("Sígueme. | Rápido, Kyoya.", "es Miyako"),
+                         ("¡No!", 1): ("-", ""), ("Uno.", 0): ("Uno, dos.", ""), ("dos.", 0): ("+", ""),
+                         ("Ya no está.", 0): ("Ya no estaba.", "")}}
         lines = [subtitles.Line(1.0, 2.0, "Aquí..."), subtitles.Line(2.5, 4.0, "No estás a salvo."),
-                 subtitles.Line(5.0, 8.0, "Sígueme, Kyoja."), subtitles.Line(9.0, 10.0, "Nada."),
-                 subtitles.Line(11.0, 12.0, "¿Kyoja?"), subtitles.Line(13.0, 14.0, "Uno."),
+                 subtitles.Line(5.0, 8.0, "Sígueme, Kyoja."), subtitles.Line(9.0, 10.0, "¡No!"),
+                 subtitles.Line(10.5, 11.0, "¡No!"), subtitles.Line(13.0, 14.0, "Uno."),
                  subtitles.Line(14.5, 15.0, "dos.")]
-        used: set[tuple[str, int]] = set()
-        out = subtitles.fixed("movie\\data02.pss", lines, fixes, used)
+        used: set[tuple[str, str, int]] = set()
+        out = subtitles.corrected(name, lines, review, used)
         self.assertEqual([(l.start, l.end, l.text) for l in out],
-                         [(2.5, 4.0, "Aquí... no estás a salvo."), (5.0, 6.09, "Sígueme."),
-                          (6.09, 8.0, "Rápido, Kyoya."), (11.0, 12.0, "¿Kyoya?"), (13.0, 15.0, "Uno, dos.")])
-        self.assertEqual(used, {("movie\\data02.pss", k) for k in range(4)})
-        self.assertEqual(subtitles.stale_fixes(fixes, {("movie\\data02.pss", 0)}),
-                         ["movie\\data02.pss: Sígueme, Kyoya.", "movie\\data02.pss: Nada.",
-                          "movie\\data02.pss: Uno. | dos."])
+                         [(1.0, 4.0, "Aquí... no estás a salvo."), (5.0, 6.09, "Sígueme."),
+                          (6.09, 8.0, "Rápido, Kyoya."), (9.0, 10.0, "¡No!"), (13.0, 15.0, "Uno, dos.")])
+        self.assertEqual(subtitles.stale_rows(review, used), [f"{name}: Ya no está."])
+
+    def test_the_review_sheet_lists_every_line_once_and_keeps_earlier_corrections(self) -> None:
+        movie = subtitles.Entry(subtitles.Media("movie", "data02", "movie\\data02.pss", 0), "movie/data02.wav",
+                                [subtitles.Line(1.0, 2.0, "¡No!", 0.8), subtitles.Line(3.0, 4.0, "¡No!", 2.9)])
+        voice = subtitles.Entry(subtitles.Media("voice", "abc", "vc\\s_inv_hsk_17_0c.svag", 2), "voice/abc.wav",
+                                [subtitles.Line(0.0, 2.2, "Espera.")])
+        previous = {"movie\\data02.pss": {("¡No!", 1): ("-", "")}, "movie\\data09.pss": {("Viejo.", 0): ("Nuevo.", "")}}
+        rows = subtitles.review_rows([voice, movie], previous)
+        self.assertEqual([(r["tipo"], r["audio"], r["segundo"], r["n"], r["automática"], r["corrección"]) for r in rows],
+                         [("película", "peliculas/data02.wav", "0.8", 0, "¡No!", ""),
+                          ("película", "peliculas/data02.wav", "2.9", 1, "¡No!", "-"),
+                          ("voz", "voces/s_inv_hsk_17_0c.wav", "0.0", 0, "Espera.", ""),
+                          ("", "", "", 0, "Viejo.", "Nuevo.")])
 
     def test_both_variants_of_a_voice_take_the_text_of_the_close_one(self) -> None:
         inventory = {"movies": [], "clips": [
@@ -158,8 +167,9 @@ class SubtitlesTest(unittest.TestCase):
              "sha1": "a" * 40, "dubbed": True, "jp_sector": 10, "jp_sectors": 27, "jp_seconds": 2.0, "seconds": 2.0},
             {"stage": 1, "str_file": "str\\str01.bin", "name": "vc\\s_inv_kyo_48_0j.svag", "kind": "voice",
              "sha1": "b" * 40, "dubbed": True, "jp_sector": 20, "jp_sectors": 41, "jp_seconds": 3.0, "seconds": 3.0}]}
-        texts = {"a" * 40: [subtitles.Line(0.0, 2.0, "Hola.")], "b" * 40: [subtitles.Line(0.0, 3.0, "Ola.")]}
-        streams = subtitles.stream_entries(inventory, texts)
+        texts = {"a" * 12: [subtitles.Line(0.0, 2.0, "Hola.")], "b" * 12: [subtitles.Line(0.0, 3.0, "Ola.")]}
+        closed = {(1, "vc\\s_inv_kyo_48_0")}
+        streams = subtitles.stream_entries(inventory, texts, closed)
         self.assertEqual(streams["str\\str01.bin"]["20"]["lines"], [{"start": 0.0, "end": 3.0, "text": "Hola."}])
         self.assertEqual(streams["str\\str01.bin"]["10"]["lines"][0]["text"], "Hola.")
         tsv = subtitles.to_tsv({"movies": {"movie\\data01.pss": [{"start": 6.14, "end": 8.0, "text": "¿Qué\tpasa?"}]},
@@ -167,7 +177,8 @@ class SubtitlesTest(unittest.TestCase):
         self.assertEqual(tsv.splitlines(), ["M\tmovie\\data01.pss\t6.14\t8.00\t¿Qué pasa?",
                                             "S\tstr\\str01.bin\t10\t27\t2.00\t0.00\t2.00\tHola.",
                                             "S\tstr\\str01.bin\t20\t41\t3.00\t0.00\t3.00\tHola."])
-
+        silenced = subtitles.stream_entries(inventory, {"a" * 12: [], "b" * 12: [subtitles.Line(0.0, 3.0, "Ola.")]}, closed)
+        self.assertEqual(silenced, {})
 
 if __name__ == "__main__":
     unittest.main()

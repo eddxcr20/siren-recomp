@@ -146,27 +146,18 @@ Japanese speech that got no Spanish line. Each line is one of Whisper's
 segments, cut only at sentence ends with a pause or when it is too long for
 two rows, and a segment that starts in lowercase continues the line before.
 
-Whisper makes mistakes, proper names above all. `build` applies the
-corrections in `work/subs/fixes.json` (`--fixes`) and reports the ones that
-no longer match:
-
-```json
-{
- "words": [["\\bMaquino\\b", "Makino"]],
- "lines": {
-  "movie\\data02.pss": [
-   {"from": ["Ven aquí.", "¿Me oyes?"], "to": ["Ven aquí, ¿me oyes?"]},
-   {"from": ["Ahora...", "No hay tiempo."], "to": ["", "Ahora... no hay tiempo."]}
-  ]
- }
-}
-```
-
-`words` are regular expressions applied to every line first. `lines` are
-keyed by movie, cutscene (`bgm\sNNdMM.int`) or voice clip and replace a run
-of consecutive lines, written as `es.json` shows them: with as many lines in
-`to` as in `from` each keeps its time and an empty one is dropped, otherwise
-the time of the run is shared out by length.
+Whisper makes mistakes, proper names above all, so the lines are checked by
+ear. `subtitles.py review` writes `work/dialogos/`: the Spanish audio of
+every movie, cutscene and voice at the game's rate (`voices.py extract --rate
+0 -o ../work/subs/audio_es_full` first), and `revision.csv` (UTF-8 with BOM),
+one row per subtitle with its audio file, the second it starts in it and
+Whisper's text. In the `corrección` column a text replaces the line, `-`
+drops it, `+` joins it to the row above, whose text then covers both, and
+`text | text` splits it in two. `build` applies the sheet (`--review`) and
+lists the corrections that no longer match any line and every comment.
+Running `review` again keeps what the sheet already has. The variants of a
+voice take the text of its close (`c`) take; only the ones without a close
+take get a row.
 
 ### In game
 

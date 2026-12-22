@@ -1,8 +1,11 @@
 import argparse
+import csv
 import json
+import os
 import re
 import subprocess
-from dataclasses import asdict, dataclass
+from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 SENTENCE_END = re.compile(r"[.?!…]$")
@@ -30,6 +33,12 @@ BREAK_AFTER = re.compile(r"[,;:]$")
 JOIN_GAP = 3.0
 MIN_PIECE = 20
 QUOTED = re.compile(r"^«([^«»]*)»([.?!…]?)$")
+JOIN = "+"
+DROP = "-"
+SPLIT = "|"
+REVIEW_FILE = "revision.csv"
+REVIEW_COLUMNS = ["escenario", "tipo", "audio", "segundo", "archivo", "n", "automática", "corrección", "comentario"]
+KINDS = {"movie": ("película", "peliculas"), "demo": ("cinemática", "cinematicas"), "voice": ("voz", "voces")}
 
 
 @dataclass
@@ -45,6 +54,7 @@ class Span:
     start: float
     end: float
     text: str
+    source: float = 0.0
 
 
 @dataclass
@@ -52,6 +62,7 @@ class Line:
     start: float
     end: float
     text: str
+    source: float = 0.0
 
 
 def token_time(token: dict) -> float:
@@ -198,7 +209,7 @@ def timed_lines(items: list[Span]) -> list[Line]:
         end = max(item.end + HOLD, start + max(MIN_SECONDS, len(item.text) / MIN_CHARS_PER_SECOND))
         if index + 1 < len(items):
             end = min(end, max(start + 0.1, items[index + 1].start - LEAD))
-        lines.append(Line(round(start, 2), round(end, 2), item.text))
+        lines.append(Line(round(start, 2), round(end, 2), clean(item.text), item.source))
     return lines
 
 
@@ -296,12 +307,12 @@ def retimed(es: list[Span], jp: list[Span], es_speech: list[Span]) -> tuple[list
     for item, k, o in zip(es, match, own):
         if k >= 0:
             end = max(jp[k].end, jp[k].start + item.end - item.start, jp[k].start + 0.3)
-            out.append(Span(jp[k].start, round(end, 2), item.text))
+            out.append(Span(jp[k].start, round(end, 2), item.text, item.start))
             continue
         if o >= 0:
-            out.append(Span(es_speech[o].start, max(es_speech[o].end, item.end), item.text))
+            out.append(Span(es_speech[o].start, max(es_speech[o].end, item.end), item.text, item.start))
             continue
-        out.append(item)
+        out.append(Span(item.start, item.end, item.text, item.start))
     missing = [u for u in jp if not overlaps(u, out, 0.0) and u.end - u.start >= MISSING_MIN_SECONDS]
     return sorted(out, key=lambda item: item.start), missing
 
@@ -320,7 +331,7 @@ def single_line(transcript: dict, seconds: float) -> list[Line]:
     items = transcript_spans(transcript)
     if not items:
         return []
-    text = " ".join(item.text for item in items)
+    text = clean(" ".join(item.text for item in items))
     return [Line(0.0, reading_end(text, seconds), text)]
 
 
@@ -379,15 +390,9 @@ def cmd_chunks(args) -> None:
     print(f"{written} chunks written under {out}")
 
 
-def replaced_words(text: str, fixes: dict) -> str:
-    for pattern, replacement in fixes.get("words", []):
-        text = re.sub(pattern, replacement, text)
-    return text
-
-
 def respaced(run: list[Line], texts: list[str]) -> list[Line]:
     if len(texts) == len(run):
-        return [Line(l.start, l.end, text) for l, text in zip(run, texts) if text]
+        return [Line(l.start, l.end, text, l.source) for l, text in zip(run, texts) if text]
     start, span = run[0].start, run[-1].end - run[0].start
     total = sum(len(text) for text in texts)
     out: list[Line] = []
@@ -395,38 +400,52 @@ def respaced(run: list[Line], texts: list[str]) -> list[Line]:
     for text in texts:
         begin = round(start + span * done / total, 2)
         done += len(text)
-        out.append(Line(begin, round(start + span * done / total, 2), text))
+        out.append(Line(begin, round(start + span * done / total, 2), text, run[0].source))
     return out
 
 
-def fixed(name: str, lines: list[Line], fixes: dict, used: set[tuple[str, int]]) -> list[Line]:
-    lines = [Line(l.start, l.end, replaced_words(clean(l.text), fixes)) for l in lines]
-    rules = fixes.get("lines", {}).get(name, [])
-    out: list[Line] = []
-    i = 0
-    while i < len(lines):
-        texts = [l.text for l in lines[i:]]
-        hit = next((k for k, rule in enumerate(rules) if rule["from"] and texts[:len(rule["from"])] == rule["from"]), -1)
-        if hit < 0:
-            out.append(lines[i])
-            i += 1
+def row_keys(lines: list[Line]) -> list[tuple[str, int]]:
+    seen: Counter[str] = Counter()
+    keys: list[tuple[str, int]] = []
+    for line in lines:
+        keys.append((line.text, seen[line.text]))
+        seen[line.text] += 1
+    return keys
+
+
+def corrected(name: str, lines: list[Line], review: dict, used: set[tuple[str, str, int]]) -> list[Line]:
+    rows = review.get(name, {})
+    runs: list[tuple[str, list[Line]]] = []
+    for line, key in zip(lines, row_keys(lines)):
+        used.add((name, *key))
+        fix = rows.get(key, ("", ""))[0]
+        if fix == JOIN and runs:
+            runs[-1][1].append(line)
             continue
-        used.add((name, hit))
-        out += respaced(lines[i:i + len(rules[hit]["from"])], rules[hit]["to"])
-        i += len(rules[hit]["from"])
+        runs.append((fix, [line]))
+    out: list[Line] = []
+    for fix, run in runs:
+        if fix == DROP:
+            continue
+        out += respaced(run, [part.strip() for part in (fix or run[0].text).split(SPLIT) if part.strip()])
     return out
 
 
-def stale_fixes(fixes: dict, used: set[tuple[str, int]]) -> list[str]:
-    return [f"{name}: {' | '.join(rule['from'])}" for name, rules in fixes.get("lines", {}).items()
-            for k, rule in enumerate(rules) if (name, k) not in used]
+def stale_rows(review: dict, used: set[tuple[str, str, int]]) -> list[str]:
+    return [f"{name}: {text}" for name, rows in review.items() for (text, n), (fix, _) in rows.items()
+            if fix and (name, text, n) not in used]
 
 
-def build(inventory: dict, audio: Path, chunk_audio: Path, jp_audio: Path, fixes: dict,
-          used: set[tuple[str, int]]) -> dict:
-    movies: dict[str, list[dict]] = {}
-    review: list[dict] = []
-    demo_lines: dict[str, list[Line]] = {}
+@dataclass
+class Entry:
+    media: Media
+    audio: str
+    lines: list[Line]
+
+
+def media_entries(inventory: dict, audio: Path, chunk_audio: Path, jp_audio: Path) -> tuple[list[Entry], list[dict]]:
+    entries: list[Entry] = []
+    missing_jp: list[dict] = []
     for media in media_items(inventory):
         base = f"{media.kind}/{media.stem}.wav"
         transcript = load(audio / f"{base}.json")
@@ -436,43 +455,69 @@ def build(inventory: dict, audio: Path, chunk_audio: Path, jp_audio: Path, fixes
         jp = jp_speech(segments_of(jp_audio / f"{base}.vad.json"), load(jp_audio / f"{base}.json"))
         es_speech = [Span(a, b, "") for a, b in segments_of(audio / f"{base}.vad.json")]
         lines, missing = media_lines(transcript, chunks, jp, es_speech)
-        lines = fixed(media.name, lines, fixes, used)
-        review += [{"file": media.name, "stage": media.stage, "start": round(u.start, 2), "end": round(u.end, 2),
-                    "jp": u.text} for u in missing]
-        if media.kind == "movie" and lines:
-            movies[media.name] = [asdict(line) for line in lines]
-        if media.kind == "demo":
-            demo_lines[media.stem] = lines
-    texts: dict[str, list[Line]] = {}
+        missing_jp += [{"file": media.name, "stage": media.stage, "start": round(u.start, 2), "end": round(u.end, 2),
+                        "jp": u.text} for u in missing]
+        entries.append(Entry(media, base, lines))
+    return entries, missing_jp
+
+
+def voice_entries(inventory: dict, audio: Path) -> list[Entry]:
+    entries: list[Entry] = []
+    seen: set[str] = set()
     for c in inventory["clips"]:
-        if not c["dubbed"] or c["sha1"] in texts:
+        if c["kind"] != "voice" or not c["dubbed"] or c["sha1"] in seen:
             continue
-        if c["kind"] == "demo":
-            texts[c["sha1"]] = demo_lines.get(c["sha1"][:12], [])
-            continue
-        transcript = load(audio / f"voice/{c['sha1'][:12]}.wav.json") if c["kind"] == "voice" else None
+        seen.add(c["sha1"])
+        transcript = load(audio / f"voice/{c['sha1'][:12]}.wav.json")
         if transcript is not None:
-            texts[c["sha1"]] = fixed(c["name"], single_line(transcript, c["jp_seconds"] or c["seconds"]), fixes, used)
-    return {"version": 1, "language": "es", "movies": movies, "streams": stream_entries(inventory, texts),
-            "review": review}
+            media = Media("voice", c["sha1"][:12], c["name"], c["stage"])
+            entries.append(Entry(media, f"voice/{media.stem}.wav", single_line(transcript, c["jp_seconds"] or c["seconds"])))
+    return entries
 
 
-def stream_entries(inventory: dict, texts: dict[str, list[Line]]) -> dict[str, dict[str, dict]]:
-    closed = {variant_key(c): texts.get(c["sha1"]) for c in inventory["clips"]
-              if c["kind"] == "voice" and c["name"].endswith("c.svag") and texts.get(c["sha1"])}
+def closed_variants(inventory: dict, voices: list[Entry]) -> set[tuple[int, str]]:
+    heard = {e.media.stem for e in voices if e.lines}
+    return {variant_key(c) for c in inventory["clips"]
+            if c["kind"] == "voice" and c["name"].endswith("c.svag") and c["sha1"][:12] in heard}
+
+
+def shown_as_heard(inventory: dict, closed: set[tuple[int, str]]) -> set[str]:
+    return {c["sha1"][:12] for c in inventory["clips"]
+            if c["kind"] == "voice" and (c["name"].endswith("c.svag") or variant_key(c) not in closed)}
+
+
+def line_dict(line: Line) -> dict:
+    return {"start": line.start, "end": line.end, "text": line.text}
+
+
+def build(inventory: dict, audio: Path, chunk_audio: Path, jp_audio: Path, review: dict,
+          used: set[tuple[str, str, int]]) -> dict:
+    entries, missing = media_entries(inventory, audio, chunk_audio, jp_audio)
+    voices = voice_entries(inventory, audio)
+    movies = {e.media.name: [line_dict(l) for l in corrected(e.media.name, e.lines, review, used)]
+              for e in entries if e.media.kind == "movie"}
+    texts = {e.media.stem: corrected(e.media.name, e.lines, review, used) for e in entries if e.media.kind == "demo"}
+    texts |= {e.media.stem: corrected(e.media.name, e.lines, review, used) for e in voices}
+    return {"version": 1, "language": "es", "movies": {k: v for k, v in movies.items() if v},
+            "streams": stream_entries(inventory, texts, closed_variants(inventory, voices)), "review": missing}
+
+
+def stream_entries(inventory: dict, texts: dict[str, list[Line]], closed: set[tuple[int, str]]) -> dict[str, dict[str, dict]]:
+    close = {variant_key(c): texts.get(c["sha1"][:12], []) for c in inventory["clips"]
+             if c["kind"] == "voice" and c["name"].endswith("c.svag") and variant_key(c) in closed}
     streams: dict[str, dict[str, dict]] = {}
     for c in inventory["clips"]:
-        lines = texts.get(c["sha1"])
-        if c["kind"] == "voice" and variant_key(c) in closed:
-            source = closed[variant_key(c)]
+        lines = texts.get(c["sha1"][:12]) if c["dubbed"] else None
+        if c["kind"] == "voice" and variant_key(c) in close:
+            source = close[variant_key(c)]
             lines = [Line(source[0].start, reading_end(source[0].text, c["jp_seconds"] or c["seconds"]),
-                          source[0].text)]
+                          source[0].text)] if source else []
         if not lines or c["jp_sector"] < 0:
             continue
         table = streams.setdefault(c["str_file"], {})
         seconds = max([c["jp_seconds"] or c["seconds"]] + [line.end for line in lines])
         table.setdefault(str(c["jp_sector"]), {"name": c["name"], "kind": c["kind"], "sectors": c["jp_sectors"],
-                                               "seconds": seconds, "lines": [asdict(line) for line in lines]})
+                                               "seconds": seconds, "lines": [line_dict(line) for line in lines]})
     return streams
 
 
@@ -496,19 +541,82 @@ def to_tsv(subs: dict) -> str:
     return "\n".join(rows) + "\n"
 
 
+def load_review(path: Path) -> dict[str, dict[tuple[str, int], tuple[str, str]]]:
+    review: dict[str, dict[tuple[str, int], tuple[str, str]]] = {}
+    if not path.exists():
+        return review
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            review.setdefault(row["archivo"], {})[(row["automática"], int(row["n"]))] = \
+                (row["corrección"].strip(), row["comentario"].strip())
+    return review
+
+
+def listening_path(entry: Entry) -> str:
+    name = entry.media.name.split("\\")[-1].rsplit(".", 1)[0]
+    return f"{KINDS[entry.media.kind][1]}/{name}.wav"
+
+
+def entry_order(entry: Entry) -> tuple[bool, int, bool, str]:
+    return entry.media.kind != "movie", entry.media.stage, entry.media.kind != "demo", entry.media.name
+
+
+def review_rows(entries: list[Entry], previous: dict) -> list[dict]:
+    rows: list[dict] = []
+    for entry in sorted(entries, key=entry_order):
+        for line, key in zip(entry.lines, row_keys(entry.lines)):
+            fix, note = previous.get(entry.media.name, {}).get(key, ("", ""))
+            rows.append({"escenario": entry.media.stage or "", "tipo": KINDS[entry.media.kind][0],
+                         "audio": listening_path(entry), "segundo": f"{line.source:.1f}", "archivo": entry.media.name,
+                         "n": key[1], "automática": key[0], "corrección": fix, "comentario": note})
+    listed = {(row["archivo"], row["automática"], row["n"]) for row in rows}
+    rows += [{"escenario": "", "tipo": "", "audio": "", "segundo": "", "archivo": name, "n": n, "automática": text,
+              "corrección": fix, "comentario": note}
+             for name, kept in previous.items() for (text, n), (fix, note) in kept.items()
+             if (fix or note) and (name, text, n) not in listed]
+    return rows
+
+
+def cmd_review(args) -> None:
+    inventory = json.loads(Path(args.inventory).read_text())
+    out, listen = Path(args.out), Path(args.listen)
+    entries, _ = media_entries(inventory, Path(args.audio), Path(args.chunk_audio), Path(args.jp_audio))
+    voices = voice_entries(inventory, Path(args.audio))
+    own = shown_as_heard(inventory, closed_variants(inventory, voices))
+    entries = [e for e in entries + [v for v in voices if v.media.stem in own] if e.lines]
+    sheet = out / REVIEW_FILE
+    rows = review_rows(entries, load_review(sheet))
+    for entry in entries:
+        target = out / listening_path(entry)
+        if not target.exists():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.link(listen / entry.audio, target)
+    with sheet.open("w", encoding="utf-8-sig", newline="") as f:
+        writer = csv.DictWriter(f, REVIEW_COLUMNS)
+        writer.writeheader()
+        writer.writerows(rows)
+    orphans = sum(1 for row in rows if not row["audio"])
+    print(f"{len(rows)} rows for {len(entries)} files -> {sheet}" + (f"; {orphans} corrections no longer match" if orphans else ""))
+
+
 def cmd_build(args) -> None:
     inventory = json.loads(Path(args.inventory).read_text())
-    fixes = load(Path(args.fixes)) or {}
-    used: set[tuple[str, int]] = set()
-    subs = build(inventory, Path(args.audio), Path(args.chunk_audio), Path(args.jp_audio), fixes, used)
+    review = load_review(Path(args.review))
+    used: set[tuple[str, str, int]] = set()
+    subs = build(inventory, Path(args.audio), Path(args.chunk_audio), Path(args.jp_audio), review, used)
     Path(args.out).write_text(json.dumps(subs, indent=1, ensure_ascii=False))
     Path(args.out).with_suffix(".tsv").write_text(to_tsv(subs))
     stream_lines = sum(len(e["lines"]) for t in subs["streams"].values() for e in t.values())
     print(f"{len(subs['movies'])} movies, {sum(len(v) for v in subs['movies'].values())} lines; "
           f"{sum(len(t) for t in subs['streams'].values())} stream clips, {stream_lines} lines; "
-          f"{len(subs['review'])} Japanese lines without Spanish text; {len(used)} fixes applied -> {args.out}")
-    for stale in stale_fixes(fixes, used):
-        print(f"fix not applied: {stale}")
+          f"{len(subs['review'])} Japanese lines without Spanish text -> {args.out}")
+    fixes = sum(1 for rows in review.values() for fix, _ in rows.values() if fix)
+    notes = [f"{name}: {text} -> {note}" for name, rows in review.items() for (text, _), (_, note) in rows.items() if note]
+    print(f"{fixes} corrections and {len(notes)} comments from {args.review}")
+    for stale in stale_rows(review, used):
+        print(f"correction not applied: {stale}")
+    for note in notes:
+        print(f"comment: {note}")
 
 
 def main() -> None:
@@ -519,9 +627,17 @@ def main() -> None:
     p.add_argument("--audio", default="../work/subs/audio_es")
     p.add_argument("--chunk-audio", default="../work/subs/audio_es_chunks")
     p.add_argument("--jp-audio", default="../work/subs/audio_jp")
-    p.add_argument("--fixes", default="../work/subs/fixes.json")
+    p.add_argument("--review", default=f"../work/dialogos/{REVIEW_FILE}")
     p.add_argument("-o", "--out", default="../work/subs/es.json")
     p.set_defaults(func=cmd_build)
+    p = sub.add_parser("review")
+    p.add_argument("--inventory", default="../work/subs/inventory.json")
+    p.add_argument("--audio", default="../work/subs/audio_es")
+    p.add_argument("--chunk-audio", default="../work/subs/audio_es_chunks")
+    p.add_argument("--jp-audio", default="../work/subs/audio_jp")
+    p.add_argument("--listen", default="../work/subs/audio_es_full")
+    p.add_argument("-o", "--out", default="../work/dialogos")
+    p.set_defaults(func=cmd_review)
     p = sub.add_parser("chunks")
     p.add_argument("--inventory", default="../work/subs/inventory.json")
     p.add_argument("--audio", default="../work/subs/audio_es")
