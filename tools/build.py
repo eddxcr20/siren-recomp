@@ -5,7 +5,9 @@ import shutil
 import struct
 import sys
 import zlib
+from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -13,7 +15,7 @@ from clipmap import SECTOR, clip_spans, map_entries
 from gamedata import stream_table, stream_tables
 from pss import swap_audio
 from pssdata import data_payload, write_payload
-from siren import load_tbl
+from siren import IsoSource, load_tbl
 from sldi import decompress
 from sldi_patch import patch
 from soundlist import BGM, EXST_SIZE, VOICES, records, table_name
@@ -28,8 +30,21 @@ CRC_SIZE_FIELD = 0x14
 CRC_FIELD = 0x18
 
 
-def read(root: Path, name: str) -> bytes:
-    return (root / name.replace("\\", "/")).read_bytes()
+class DirSource:
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def read(self, name: str) -> bytes:
+        return (self.root / name.replace("\\", "/")).read_bytes()
+
+
+@dataclass
+class Replacement:
+    name: str
+    data: bytes
+    jp_audio: bool = False
+    jp_payload: bool = False
+    parts: list[tuple[int, int, str, int]] | None = None
 
 
 def gamedata_crc(data: bytes) -> int:
@@ -72,17 +87,17 @@ def stage_sources(nn: int) -> tuple[str, int]:
     return f"movie\\data{nn:02d}.pss", nn
 
 
-def build_stage(es: Path, jp: Path, nn: int, log) -> tuple[bytes, bytes, str, collections.Counter]:
+def build_stage(es, jp, nn: int, log) -> tuple[bytes, bytes, str, collections.Counter, list[tuple[int, int, str, int]]]:
     container, strn = stage_sources(nn)
     str_name = f"str\\str{strn:02d}.bin"
-    es_container = read(es, container)
-    jp_container = read(jp, container)
+    es_container = es.read(container)
+    jp_container = jp.read(container)
     es_blob = es_container if nn == SPECIAL_STAGE else data_payload(es_container)
     jp_blob = jp_container if nn == SPECIAL_STAGE else data_payload(jp_container)
     es_out = decompress(es_blob)
     jp_out = decompress(jp_blob)
-    es_str = read(es, str_name)
-    jp_str = read(jp, str_name)
+    es_str = es.read(str_name)
+    jp_str = jp.read(str_name)
     es_tables = stream_tables(es_out)
     jp_tables = stream_tables(jp_out)
     if len(es_tables) != 1 or len(jp_tables) != 1:
@@ -91,6 +106,7 @@ def build_stage(es: Path, jp: Path, nn: int, log) -> tuple[bytes, bytes, str, co
     _, jp_entries = stream_table(jp_out, jp_tables[0])
     mappings = map_entries(es_entries, jp_entries, es_str, jp_str)
     new_str = bytearray(jp_str)
+    parts: list[tuple[int, int, str, int]] = [(0, len(jp_str), "jp", 0)]
     es_spans = clip_spans(es_entries, len(es_str) // SECTOR)
     appended: dict[int, int] = {}
     changes: dict[int, int] = {}
@@ -102,6 +118,7 @@ def build_stage(es: Path, jp: Path, nn: int, log) -> tuple[bytes, bytes, str, co
             if m.entry.sector not in appended:
                 a, b = es_spans[m.entry.sector]
                 appended[m.entry.sector] = len(new_str) // SECTOR
+                parts.append((len(new_str), (b - a) * SECTOR, "es", a * SECTOR))
                 new_str += es_str[a * SECTOR:b * SECTOR]
             sector = appended[m.entry.sector]
             log(f"    keep ES clip {m.entry.name} -> sector {sector}")
@@ -116,11 +133,11 @@ def build_stage(es: Path, jp: Path, nn: int, log) -> tuple[bytes, bytes, str, co
     new_blob, pstats = patch(es_blob, changes)
     log(f"  stage {nn:02d}: {dict(stats)} patch={pstats}")
     if nn == SPECIAL_STAGE:
-        return new_blob, bytes(new_str), str_name, stats
+        return new_blob, bytes(new_str), str_name, stats, parts
     target = bytearray(es_container)
     write_payload(target, new_blob)
     swap_audio(target, jp_container)
-    return bytes(target), bytes(new_str), str_name, stats
+    return bytes(target), bytes(new_str), str_name, stats, parts
 
 
 def store(build_dir: Path, name: str, data: bytes) -> Path:
@@ -130,22 +147,26 @@ def store(build_dir: Path, name: str, data: bytes) -> Path:
     return path
 
 
-def build_replacements(es: Path, jp: Path, build_dir: Path, entries, fmv_only: bool, log) -> dict[str, Path]:
-    out: dict[str, Path] = {}
+def replacements(es, jp, entries, fmv_only: bool, log) -> Iterator[Replacement]:
+    done: set[str] = set()
     for nn in ([] if fmv_only else STAGES + [SPECIAL_STAGE]):
         container, _ = stage_sources(nn)
-        data, new_str, str_name, _ = build_stage(es, jp, nn, log)
-        out[container] = store(build_dir, container, data)
-        out[str_name] = store(build_dir, str_name, new_str)
+        data, new_str, str_name, _, parts = build_stage(es, jp, nn, log)
+        done.update((container, str_name))
+        yield Replacement(container, data, jp_audio=nn != SPECIAL_STAGE, jp_payload=nn != SPECIAL_STAGE)
+        yield Replacement(str_name, new_str, parts=parts)
     for e in entries:
         name = e.name
-        if not name.startswith("movie\\") or name in out or name in KEEP_ES_AUDIO:
+        if not name.startswith("movie\\") or name in done or name in KEEP_ES_AUDIO:
             continue
-        target = bytearray(read(es, name))
-        diff = swap_audio(target, read(jp, name))
-        out[name] = store(build_dir, name, bytes(target))
+        target = bytearray(es.read(name))
+        diff = swap_audio(target, jp.read(name))
         log(f"  {name}: audio swapped (jp-es {diff:+.3f}s)")
-    return out
+        yield Replacement(name, bytes(target), jp_audio=True)
+
+
+def build_replacements(es, jp, build_dir: Path, entries, fmv_only: bool, log) -> dict[str, Path]:
+    return {r.name: store(build_dir, r.name, r.data) for r in replacements(es, jp, entries, fmv_only, log)}
 
 
 def build_iso(es_iso: Path, out_iso: Path, replacements: dict[str, Path], log) -> None:
@@ -184,8 +205,9 @@ def build_iso(es_iso: Path, out_iso: Path, replacements: dict[str, Path], log) -
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--es-iso", required=True)
-    parser.add_argument("--es-dir", required=True)
-    parser.add_argument("--jp-dir", required=True)
+    parser.add_argument("--jp-iso")
+    parser.add_argument("--es-dir")
+    parser.add_argument("--jp-dir")
     parser.add_argument("--build-dir", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--fmv-only", action="store_true")
@@ -195,8 +217,12 @@ def main() -> None:
     out_iso.parent.mkdir(parents=True, exist_ok=True)
     _, _, entries = load_tbl(es_iso)
     log = lambda msg: print(msg, flush=True)
-    replacements = build_replacements(Path(args.es_dir), Path(args.jp_dir), Path(args.build_dir), entries, args.fmv_only, log)
-    build_iso(es_iso, out_iso, replacements, log)
+    if not args.jp_dir and not args.jp_iso:
+        parser.error("give --jp-iso or --jp-dir")
+    es = DirSource(Path(args.es_dir)) if args.es_dir else IsoSource(es_iso)
+    jp = DirSource(Path(args.jp_dir)) if args.jp_dir else IsoSource(Path(args.jp_iso))
+    built = build_replacements(es, jp, Path(args.build_dir), entries, args.fmv_only, log)
+    build_iso(es_iso, out_iso, built, log)
 
 
 if __name__ == "__main__":

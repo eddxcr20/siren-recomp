@@ -329,10 +329,46 @@ static LONG WINAPI ps2_crash_filter(EXCEPTION_POINTERS *ep) {
 }
 #endif
 
+static int dump_disc_sectors(const char *spec) {
+    unsigned long lba, count;
+    char *end;
+    const char *path;
+    FILE *fp;
+    u8 *buf;
+    int ok;
+    lba = strtoul(spec, &end, 0);
+    if (*end != ':') goto bad;
+    count = strtoul(end + 1, &end, 0);
+    if (*end != ':' || !count) goto bad;
+    path = end + 1;
+    if (!ps2_vfs_ready()) {
+        fprintf(stderr, "--read-sectors: no disc\n");
+        return 1;
+    }
+    buf = (u8 *)malloc(PS2_VFS_SECTOR);
+    fp = fopen(path, "wb");
+    ok = buf && fp;
+    for (unsigned long k = 0; ok && k < count; k++)
+        ok = ps2_vfs_read_sectors((u32)(lba + k), 1, buf) == 1
+             && fwrite(buf, 1, PS2_VFS_SECTOR, fp) == PS2_VFS_SECTOR;
+    if (fp) fclose(fp);
+    free(buf);
+    if (!ok) {
+        fprintf(stderr, "--read-sectors: could not write %s\n", path);
+        return 1;
+    }
+    ps2_log("read-sectors: %lu sector(s) from %lu to %s", count, lba, path);
+    return 0;
+bad:
+    fprintf(stderr, "bad --read-sectors '%s' (LBA:COUNT:FILE)\n", spec);
+    return 1;
+}
+
 int main(int argc, char **argv) {
     ps2_settings_defaults(&ps2_cfg);
     const char *dir = ".";
     const char *disc = NULL;
+    const char *undub = NULL, *jp_disc = NULL, *read_sectors = NULL;
     int want_video = 1, want_profile = 0, want_vif_test = 0, want_vu_test = 0;
     const char *vu_bench = NULL;
     u32 vu_bench_reps = 5;
@@ -362,6 +398,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--watchdog") && i + 1 < argc)
             watchdog_seconds = (unsigned)strtoul(argv[++i], NULL, 0);
         else if (!strcmp(argv[i], "--disc") && i + 1 < argc) disc = argv[++i];
+        else if (!strcmp(argv[i], "--undub") && i + 1 < argc) undub = argv[++i];
+        else if (!strcmp(argv[i], "--jp-disc") && i + 1 < argc) jp_disc = argv[++i];
+        else if (!strcmp(argv[i], "--read-sectors") && i + 1 < argc)
+            read_sectors = argv[++i];
         else if (!strcmp(argv[i], "--novideo")) want_video = 0;
         else if (!strcmp(argv[i], "--hidden")) want_hidden = 1;
         else if (!strcmp(argv[i], "--gs-test")) want_gs_test = 1;
@@ -412,6 +452,8 @@ int main(int argc, char **argv) {
         }
         else if (!strcmp(argv[i], "--help")) {
             printf("usage: %s [--data DIR] [--disc ISO-or-DIR]\n"
+                   "          [--undub OVERLAY --jp-disc ISO]\n"
+                   "          [--read-sectors LBA:COUNT:FILE]\n"
                    "          [--vblanks N] [--watchdog N] [--seconds S]\n"
                    "          [--novideo] [--hidden] [--verbose] [--profile]\n"
                    "          [--autoplay] [--gs-test] [--hle-test] [--vk-test]\n"
@@ -422,6 +464,11 @@ int main(int argc, char **argv) {
                    " --capture-frames N]\n"
                    "          [--capture-level dma|gs] [--capture-at FIELD]\n"
                    "          [--trace-mem ADDR[:1|2|4]]... [--until ADDR=VALUE]\n"
+                   "  --undub       play with the Japanese voices: an overlay from\n"
+                   "                tools/overlay.py build, read with the Japanese\n"
+                   "                disc given by --jp-disc\n"
+                   "  --read-sectors  write sectors of the disc as the game sees\n"
+                   "                it (overlay included) to FILE and exit\n"
                    "  --capture     where F6 writes; default out/capture.gscap\n"
                    "  --capture-*   length, level and an automatic start.\n"
                    "                level dma (default) replays the whole\n"
@@ -522,8 +569,21 @@ int main(int argc, char **argv) {
     ps2_gfxq_init();
     ps2_build_dispatch();
     if (load_image(dir) != 0) return 1;
-    if (disc && ps2_vfs_open(disc) != 0)
+    if (undub || jp_disc) {
+        if (!undub || !jp_disc || !disc) {
+            fprintf(stderr, "--undub and --jp-disc go together, with --disc\n");
+            return 1;
+        }
+        ps2_vfs_set_overlay(undub, jp_disc);
+    }
+    if (disc && ps2_vfs_open(disc) != 0) {
+        if (undub) {
+            ps2_log("error: the disc and the undub overlay could not be opened");
+            return 1;
+        }
         ps2_log("warning: no disc at '%s'; CDVD requests will fail", disc);
+    }
+    if (read_sectors) return dump_disc_sectors(read_sectors);
     ps2_settings_load();
     ps2_video_hidden(want_hidden);
     if (want_video && ps2_video_init("Forbidden Siren", 640, 448) != 0) {

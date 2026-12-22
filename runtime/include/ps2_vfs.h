@@ -13,6 +13,7 @@ extern "C" {
 void ps2_vfs_claim(const char *path, const char *host, u64 size,
                    int priority, const char *owner);
 
+void ps2_vfs_set_overlay(const char *overlay_path, const char *second_disc);
 int  ps2_vfs_open(const char *disc_path);
 int  ps2_vfs_ready(void);
 

@@ -83,6 +83,21 @@ typedef struct {
 
 typedef struct { char *name; u32 member, index; } pac_name;
 
+typedef struct { u64 dst; u32 len, src; u64 src_off; } ovl_extent;
+enum { OVL_ZERO, OVL_ES, OVL_JP, OVL_LIT, OVL_SOURCES };
+#define OVL_MAGIC   "SIRENOVL"
+#define OVL_VERSION 1u
+#define OVL_HEADER  64u
+_Static_assert(sizeof(ovl_extent) == 24, "overlay extents are 24 bytes on disk");
+
+static char ovl_path[1024], ovl_disc2[1024];
+static ovl_extent *ovl;
+static u32 novl;
+static u8 *ovl_lit;
+static u64 ovl_lit_size;
+static FILE *ovl_fp2;
+static u64 ovl_bytes[OVL_SOURCES];
+
 static pac_member *pac;
 static u32 pac_count, pac_nchanged;
 static vfs_node *pac_node, *tbl_node;
@@ -231,6 +246,8 @@ static vfs_node *lookup(const char *normalised) {
     return NULL;
 }
 
+static int image_read(u64 off, u32 len, u8 *dst);
+
 static vfs_node *add_node(const char *name, u32 size) {
     vfs_node *n;
     if (strlen(name) >= sizeof n->f.name) {
@@ -266,8 +283,7 @@ static void node_read(vfs_node *n, u64 pos, u32 len, u8 *dst) {
         memcpy(dst, n->mem + pos, data);
         return;
     case SRC_IMAGE:
-        if (image_fp && seek64(image_fp, n->image_off + pos) == 0
-            && fread(dst, 1, data, image_fp) == data)
+        if (image_fp && image_read(n->image_off + pos, data, dst) == 0)
             return;
         break;
     case SRC_TREE:
@@ -395,9 +411,141 @@ const ps2_disc_file *ps2_vfs_find(const char *name) {
 u32 ps2_vfs_file_count(void) { return nnodes; }
 int ps2_vfs_ready(void) { return vfs_opened; }
 
+static u64 rd64(const u8 *p) { u64 v; memcpy(&v, p, 8); return v; }
+
+static u32 crc32_of(const u8 *p, size_t n) {
+    u32 c = 0xFFFFFFFFu;
+    while (n--) {
+        c ^= *p++;
+        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & (0u - (c & 1u)));
+    }
+    return ~c;
+}
+
+static u32 ovl_first(u64 off) {
+    u32 lo = 0, hi = novl;
+    while (lo < hi) {
+        u32 mid = lo + (hi - lo) / 2u;
+        if (ovl[mid].dst + ovl[mid].len <= off) lo = mid + 1u;
+        else hi = mid;
+    }
+    return lo;
+}
+
+static u32 overlay_apply(u64 off, u32 len, u8 *dst) {
+    u64 end = off + len;
+    u32 covered = 0;
+    for (u32 i = ovl_first(off); i < novl && ovl[i].dst < end; i++) {
+        const ovl_extent *e = &ovl[i];
+        u64 a = e->dst > off ? e->dst : off;
+        u64 b = e->dst + e->len < end ? e->dst + e->len : end;
+        u64 from = e->src_off + (a - e->dst);
+        u8 *p = dst + (a - off);
+        u32 n = (u32)(b - a);
+        if (e->src == OVL_ZERO) memset(p, 0, n);
+        else if (e->src == OVL_LIT) memcpy(p, ovl_lit + from, n);
+        else {
+            FILE *fp = e->src == OVL_ES ? image_fp : ovl_fp2;
+            size_t got = seek64(fp, from) == 0 ? fread(p, 1, n, fp) : 0;
+            if (got < n) memset(p + got, 0, n - got);
+        }
+        ovl_bytes[e->src] += n;
+        covered += n;
+    }
+    return covered;
+}
+
+static int image_read(u64 off, u32 len, u8 *dst) {
+    size_t got = 0;
+    if (image_fp && seek64(image_fp, off) == 0) got = fread(dst, 1, len, image_fp);
+    if (got < len) memset(dst + got, 0, len - got);
+    if (novl && overlay_apply(off, len, dst)) return 0;
+    return got == len ? 0 : -1;
+}
+
 static int image_sector(u32 lsn, u8 *dst) {
-    return (image_fp && seek64(image_fp, (u64)lsn * SECTOR) == 0
-            && fread(dst, 1, SECTOR, image_fp) == SECTOR) ? 0 : -1;
+    return image_read((u64)lsn * SECTOR, SECTOR, dst);
+}
+
+void ps2_vfs_set_overlay(const char *overlay_path, const char *second_disc) {
+    snprintf(ovl_path, sizeof ovl_path, "%s", overlay_path ? overlay_path : "");
+    snprintf(ovl_disc2, sizeof ovl_disc2, "%s", second_disc ? second_disc : "");
+}
+
+static int disc_matches(FILE *fp, const char *path, u64 size, u32 tbl_lba,
+                        u32 tbl_size, u32 crc) {
+    u64 have = 0;
+    u8 *tbl;
+    int ok;
+    if (host_stat(path, &have, NULL) != 0 || have != size) {
+        ps2_log("vfs: '%s' is %llu bytes; the overlay was built from a %llu-byte "
+                "disc", path, (unsigned long long)have, (unsigned long long)size);
+        return 0;
+    }
+    tbl = (u8 *)malloc(tbl_size ? tbl_size : 1u);
+    ok = tbl && seek64(fp, (u64)tbl_lba * SECTOR) == 0
+         && fread(tbl, 1, tbl_size, fp) == tbl_size && crc32_of(tbl, tbl_size) == crc;
+    free(tbl);
+    if (!ok) ps2_log("vfs: '%s' has another SIREN.TBL than the disc the overlay "
+                     "was built from", path);
+    return ok;
+}
+
+static int overlay_load(void) {
+    u8 h[OVL_HEADER];
+    FILE *fp;
+    u64 disc_end = 0;
+    int ok = 0;
+    if (!ovl_path[0]) return 0;
+    if (!ovl_disc2[0]) {
+        ps2_log("vfs: the undub overlay needs the Japanese disc too");
+        return -1;
+    }
+    fp = fopen(ovl_path, "rb");
+    if (!fp || fread(h, 1, sizeof h, fp) != sizeof h
+        || memcmp(h, OVL_MAGIC, 8) != 0 || rd32(h + 8) != OVL_VERSION) {
+        ps2_log("vfs: '%s' is not a version %u undub overlay", ovl_path, OVL_VERSION);
+        if (fp) fclose(fp);
+        return -1;
+    }
+    novl = rd32(h + 12);
+    ovl_lit_size = rd64(h + 16);
+    ovl_fp2 = fopen(ovl_disc2, "rb");
+    if (!ovl_fp2) ps2_log("vfs: cannot open the Japanese disc '%s'", ovl_disc2);
+    ovl = (ovl_extent *)malloc((size_t)(novl ? novl : 1u) * sizeof *ovl);
+    ovl_lit = (u8 *)malloc((size_t)(ovl_lit_size ? ovl_lit_size : 1u));
+    if (ovl_fp2 && ovl && ovl_lit
+        && disc_matches(image_fp, vfs_path, rd64(h + 24), rd32(h + 48), rd32(h + 52), rd32(h + 40))
+        && disc_matches(ovl_fp2, ovl_disc2, rd64(h + 32), rd32(h + 56), rd32(h + 60), rd32(h + 44))
+        && fread(ovl, sizeof *ovl, novl, fp) == novl
+        && fread(ovl_lit, 1, (size_t)ovl_lit_size, fp) == ovl_lit_size) {
+        ok = 1;
+        for (u32 i = 0; i < novl && ok; i++) {
+            const ovl_extent *e = &ovl[i];
+            ok = e->src < OVL_SOURCES && e->len
+                 && (!i || ovl[i - 1].dst + ovl[i - 1].len <= e->dst)
+                 && (e->src != OVL_LIT || e->src_off + e->len <= ovl_lit_size);
+            if (ok && e->dst + e->len > disc_end) disc_end = e->dst + e->len;
+        }
+        if (!ok) ps2_log("vfs: '%s' is damaged (extents out of order or out of range)",
+                         ovl_path);
+    }
+    fclose(fp);
+    if (!ok) {
+        free(ovl);
+        free(ovl_lit);
+        ovl = NULL;
+        ovl_lit = NULL;
+        novl = 0;
+        if (ovl_fp2) fclose(ovl_fp2);
+        ovl_fp2 = NULL;
+        return -1;
+    }
+    ps2_log("vfs: undub overlay '%s': %u extents, %.1f KB of patched bytes, "
+            "Japanese disc '%s', virtual disc up to sector %llu", ovl_path, novl,
+            (double)ovl_lit_size / 1024.0, ovl_disc2,
+            (unsigned long long)((disc_end + SECTOR - 1u) / SECTOR));
+    return 0;
 }
 
 static void image_scan_dir(u32 lsn, u32 size, const char *prefix, int depth) {
@@ -1377,6 +1525,11 @@ int ps2_vfs_open(const char *path) {
             image_fp = NULL;
             return -1;
         }
+        if (overlay_load() != 0) {
+            fclose(image_fp);
+            image_fp = NULL;
+            return -1;
+        }
         memcpy(&root_lsn, pvd + 156 + 2, 4);
         memcpy(&root_size, pvd + 156 + 10, 4);
         memcpy(&first_free, pvd + 80, 4);
@@ -1427,6 +1580,13 @@ void ps2_vfs_report(void) {
     ps2_log("   %llu sector(s) and %llu byte(s) read, %llu read(s) from mod files",
             (unsigned long long)reads_sectors, (unsigned long long)reads_bytes,
             (unsigned long long)reads_from_mods);
+    if (novl)
+        ps2_log("   undub overlay: %.1f MB from the Japanese disc, %.1f MB moved "
+                "within the Spanish one, %.1f KB patched, %.1f KB zeroed",
+                (double)ovl_bytes[OVL_JP] / 1048576.0,
+                (double)ovl_bytes[OVL_ES] / 1048576.0,
+                (double)ovl_bytes[OVL_LIT] / 1024.0,
+                (double)ovl_bytes[OVL_ZERO] / 1024.0);
     if (!nclaims) return;
     for (u32 i = 0; i < nnodes; i++)
         if (nodes[i]->claim)

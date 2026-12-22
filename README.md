@@ -89,6 +89,28 @@ cd work/runtime-build
 ./siren --data ../generated --disc "/path/to/Forbidden Siren (Spain).iso"
 ```
 
+### Japanese voices
+
+With your copy of SIREN (Japan, SCPS-15053) as well, the port can play with
+the Japanese voices and keep the Spanish text. Neither ISO is changed or
+copied: `tools/overlay.py` writes a small overlay (about 11 MB, three
+minutes) that says which bytes of the undub come from each disc, and the port
+reads both discs through it.
+
+```sh
+cd tools
+python3 overlay.py build --es-iso "/path/to/Forbidden Siren (Spain).iso" \
+    --jp-iso "/path/to/Siren (Japan).iso" -o ../work/undub.ovl
+cd ../work/runtime-build
+./siren --data ../generated --disc "/path/to/Forbidden Siren (Spain).iso" \
+    --undub ../undub.ovl --jp-disc "/path/to/Siren (Japan).iso"
+```
+
+`overlay.py check` compares the overlaid disc with the files `build.py`
+writes, and `overlay.py extract` writes one file of it.
+
+### In game
+
 - Controllers are read through SDL3 and can be plugged in while it runs.
 - **F4** opens the settings menu, which also has the keyboard and controller
   bindings. **F11** or **Alt+Enter** toggles full screen; **Esc** quits.
@@ -128,7 +150,8 @@ cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
 Before the port, the project built an undub: the PAL Spain release with the
 Japanese voices, keeping the Spanish text. It needs both ISOs. The entry points
 are `tools/siren.py` (lists and extracts the files indexed by SIREN.TBL),
-`tools/build.py` and `tools/verify.py`; each takes `--help`.
+`tools/build.py` and `tools/verify.py`; each takes `--help`. `build.py` reads
+both ISOs directly (`--jp-iso`) or trees extracted with `siren.py extract`.
 
 ## Credits and license
 

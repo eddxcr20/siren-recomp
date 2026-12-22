@@ -128,6 +128,29 @@ def load_tbl(iso: Path) -> tuple[list[IsoFile], dict, list[TblEntry]]:
     return files, header, entries
 
 
+class IsoSource:
+    def __init__(self, iso: Path) -> None:
+        self.iso = iso
+        self.files, self.header, self.entries = load_tbl(iso)
+        self.by_name = {e.name: e for e in self.entries}
+        self.tbl_file = next(f for f in self.files if f.path.upper().endswith("SIREN.TBL"))
+        self.sectors = (iso.stat().st_size + SECTOR - 1) // SECTOR
+
+    def offset(self, name: str) -> int:
+        return self.by_name[name].lba * SECTOR
+
+    def read(self, name: str) -> bytes:
+        e = self.by_name[name]
+        with self.iso.open("rb") as f:
+            f.seek(e.lba * SECTOR)
+            return f.read(e.size)
+
+    def raw_tbl(self) -> bytes:
+        with self.iso.open("rb") as f:
+            f.seek(self.tbl_file.lba * SECTOR)
+            return f.read(self.tbl_file.size)
+
+
 def cmd_extract(args) -> None:
     iso = Path(args.iso)
     _, _, entries = load_tbl(iso)
