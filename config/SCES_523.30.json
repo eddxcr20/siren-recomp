@@ -1,0 +1,17 @@
+{
+  "text_ranges": [
+    [
+      "0x00100000",
+      "0x00226400"
+    ],
+    [
+      "0x002AE680",
+      "0x002AEBEC"
+    ]
+  ],
+  "seed_prologues": true,
+  "find_switches": true,
+  "seed_data_pointers": true,
+  "seed_code_pointers": true,
+  "seed_symbols": true
+}

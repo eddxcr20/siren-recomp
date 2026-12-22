@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.21)
+project(iopspike LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+set(PS2XIOP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../reference/PS2Recomp/ps2xIOP" CACHE PATH "ps2xIOP de PS2Recomp (solo lectura)")
+add_subdirectory(${PS2XIOP_DIR} ps2xIOP)
+add_executable(iopspike main.cpp)
+target_link_libraries(iopspike PRIVATE ps2x::iop)

@@ -1,0 +1,9 @@
+{
+"0x00117260": {"name": "sceSifFreeIopHeap",           "src": "iopheap: RPC fno 2 al cliente sifheap (0x2B5680) con la dirección en 0x2B5700, solo si 0x229C18 >= 0; entre sceSifAllocSysMemory (0x1171E0) y sceSifLoadIopHeap (0x1172F8); S22"},
+"0x001172D8": {"name": "sceSifFreeSysMemory",         "src": "iopheap: envoltura de sceSifFreeIopHeap (0x117260); S22"},
+"0x00117DD0": {"name": "sceSifLoadModuleBuffer",      "src": "loadfile: _sceSifLoadModuleBuffer(0x117800)(buf, arglen, args, a3=&local); desensamblado S7"},
+"0x00117DF0": {"name": "sceSifLoadStartModuleBuffer", "src": "loadfile: _sceSifLoadModuleBuffer(0x117800)(buf, arglen, args, result*); desensamblado S7"},
+"0x00118038": {"name": "sceSifLoadModule",            "src": "loadfile: _sceSifLoadModule(0x117E10)(path, arglen, args, a3=&local, t0=0); desensamblado S7"},
+"0x00118058": {"name": "sceSifLoadStartModule",       "src": "loadfile: _sceSifLoadModule(0x117E10)(path, arglen, args, result*, t0=0); desensamblado S7"},
+"0x00118180": {"name": "sceSifLoadElfPart",           "src": "loadfile: _sceSifLoadElfPart(0x118078)(name, section, data, a3=1); desensamblado S7"}
+}

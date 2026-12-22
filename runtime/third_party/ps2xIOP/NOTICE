@@ -1,0 +1,9 @@
+ps2xIOP: IOP emulator and IRX host from PS2Recomp by ran-j
+(https://github.com/ran-j/PS2Recomp, directory ps2xIOP/, commit a25c97a,
+2026-12-11), licensed under the GNU General Public License v3 (see LICENSE in
+this directory).
+
+The files below were changed for the Forbidden Siren port; a diff against the
+upstream commit named above shows every change: include/ps2x/iop/iop_subsystem.h,
+src/emulator/core/iop_kernel.cpp, iop_kernel.h, iop_memory.cpp, iop_memory.h,
+src/emulator/iop_emulator.cpp, iop_emulator.h and src/iop_subsystem.cpp.

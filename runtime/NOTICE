@@ -1,0 +1,39 @@
+runtime: PS2 hardware and kernel runtime for statically recompiled EE code.
+
+Derived from runtime/ of the Ace Combat 5 static recompilation by sal063
+(https://github.com/sal063/Ace-Combat-5-Static-recompilation, commit 625ac19),
+licensed under the Apache License 2.0 (see LICENSE in this directory).
+
+third_party/imgui is Dear ImGui 1.92.9b by Omar Cornut, MIT License (see
+third_party/imgui/LICENSE.txt).
+
+third_party/ps2xIOP is the IOP emulator of PS2Recomp by ran-j, GNU GPL v3
+(see third_party/ps2xIOP/LICENSE and NOTICE). It is linked into the runtime
+through src/ps2_iopx.cpp, so the runtime as built is distributed under the
+GPL v3, as is the whole project (see LICENSE at the root of the repository);
+the Apache-2.0 files keep their notices.
+
+The files below were changed or added for the Forbidden Siren port; a diff
+against the upstream commit named above shows every change.
+
+Modified files: include/ps2_gfxq.h, ps2_hle.h, ps2_runtime.h, ps2_settings.h
+and ps2_vk.h; src/ps2_audio.c, ps2_core.c, ps2_gfxq.c, ps2_gs.c,
+ps2_hle_cdvd.c, ps2_hle_iop.c, ps2_hle_pad.c, ps2_hle_sif.c, ps2_hle_test.c,
+ps2_hw.c, ps2_kernel.c, ps2_main.c, ps2_memcard.c, ps2_settings.c,
+ps2_ui.cpp, ps2_vfs.c, ps2_video.c and ps2_vu.c. Among other changes, calls
+into the parts not copied were removed, the Namco IOP services and scene hooks
+were cut from ps2_hle_iop.c, the Ace Combat 5 widescreen patch and HUD layout
+were removed from ps2_settings.c and ps2_ui.cpp, and file names and window
+titles were changed.
+
+Added files: CMakeLists.txt (Linux build as a static library plus the game
+executable); include/ps2_audio.h, ps2_iopx.h, ps2_vk_handoff.h,
+ps2_vk_texstore.h, ps2_vu_exec.h and ps2_vu_recomp.h; src/ps2_hle_libpad.c,
+ps2_iopx.cpp, ps2_memtrace.c, ps2_vk_handoff.c, ps2_vk_texstore.c and
+ps2_vu_rc_selftest.inc.
+
+Not copied: src/rn/ and include/rn.h (native renderer for the Ace Combat 5 VU1
+programs), ps2_nustream (Namco streaming audio), the mod layer (ps2_mod,
+ps2_modapi, ps2_hook, ps2_patch, ps2_params, ps2_lua, ac5mod.h,
+third_party/lua), ps2_replay (gsreplay tool), ps2_spu2.c (the SPU2 now comes
+from ps2xIOP) and the rn_*/mesh shaders.

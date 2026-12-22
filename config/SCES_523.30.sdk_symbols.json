@@ -1,0 +1,2590 @@
+{
+ "0x00100008": {
+  "name": "_start",
+  "lib": "crt0"
+ },
+ "0x00100250": {
+  "name": "_dpfge",
+  "lib": "gcc_wrapper"
+ },
+ "0x001002F0": {
+  "name": "__destroy_new_array",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100390": {
+  "name": "__destroy_arr",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100400": {
+  "name": "__construct_array",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100530": {
+  "name": "__construct_new_array",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001006B0": {
+  "name": "__dl__FPv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100710": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100790": {
+  "name": "default_new_handler__3stdFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100880": {
+  "name": "__nw__FUi",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100930": {
+  "name": "__throw_catch_compare",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100C90": {
+  "name": "__initialize_cpp_rts",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100CF0": {
+  "name": "__DecodeUnsignedNumber__FPcPUi",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100DA0": {
+  "name": "__DecodeSignedNumber__FPcPi",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100E50": {
+  "name": "__end__catch",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00100E90": {
+  "name": "__ThrowHandler__FP12ThrowContext",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00101040": {
+  "name": "FindExceptionHandler__FP12ThrowContextP13ExceptionInfoPl",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00101380": {
+  "name": "__unexpected",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001015F0": {
+  "name": "FindMostRecentException__FP12ThrowContextP13ExceptionInfo",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00101770": {
+  "name": "UnwindStack__FP12ThrowContextP13ExceptionInfoPc",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00101FC0": {
+  "name": "NextAction__FP14ActionIterator",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00102310": {
+  "name": "FindExceptionRecord__FPcP13ExceptionInfo",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001024E0": {
+  "name": "__TransferControl__FP12ThrowContextP13ExceptionInfoPc",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00102550": {
+  "name": "__throw",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001025D0": {
+  "name": "__SkipUnwindInfo__FPc",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00102640": {
+  "name": "__SetupFrameInfo__FP12ThrowContextP13ExceptionInfo",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00102700": {
+  "name": "__PopStackFrame__FP12ThrowContextP13ExceptionInfo",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00103158": {
+  "name": "sceGsResetGraph",
+  "lib": "libgraph"
+ },
+ "0x001032F8": {
+  "name": "sceGsResetPath",
+  "lib": "libgraph"
+ },
+ "0x00103360": {
+  "name": "checkModelVersion",
+  "lib": "libgraph"
+ },
+ "0x00103410": {
+  "name": "sceGsSetDefDispEnv",
+  "lib": "libgraph"
+ },
+ "0x00103788": {
+  "name": "sceGsPutDispEnv",
+  "lib": "libgraph"
+ },
+ "0x00103848": {
+  "name": "sceGszbufaddr",
+  "lib": "libgraph"
+ },
+ "0x00103910": {
+  "name": "sceGsSetDefDrawEnv",
+  "lib": "libgraph"
+ },
+ "0x00103AF8": {
+  "name": "sceGsSetDefClear",
+  "lib": "libgraph"
+ },
+ "0x00103C00": {
+  "name": "sceGsPutDrawEnv",
+  "lib": "libgraph"
+ },
+ "0x00103CE8": {
+  "name": "sceGsSetDefDBuff",
+  "lib": "libgraph"
+ },
+ "0x00103F80": {
+  "name": "sceGsSwapDBuff",
+  "lib": "libgraph"
+ },
+ "0x00103FE0": {
+  "name": "sceGsSyncV",
+  "lib": "libgraph"
+ },
+ "0x00104078": {
+  "name": "sceGsSyncPath",
+  "lib": "libgraph"
+ },
+ "0x00104390": {
+  "name": "sceGsSetDefLoadImage",
+  "lib": "libgraph"
+ },
+ "0x00104578": {
+  "name": "sceGsSetDefStoreImage",
+  "lib": "libgraph"
+ },
+ "0x001046B8": {
+  "name": "sceGsExecLoadImage",
+  "lib": "libgraph"
+ },
+ "0x00104838": {
+  "name": "sceGsExecStoreImage",
+  "lib": "libgraph"
+ },
+ "0x00104EC8": {
+  "name": "sceGsSyncVCallback",
+  "lib": "libgraph"
+ },
+ "0x00104FF0": {
+  "name": "WaitDma",
+  "lib": "libdma"
+ },
+ "0x00105060": {
+  "name": "WatchDma",
+  "lib": "libdma"
+ },
+ "0x001050E8": {
+  "name": "CheckAddress",
+  "lib": "libdma"
+ },
+ "0x00105110": {
+  "name": "memclr",
+  "lib": "libdma"
+ },
+ "0x00105148": {
+  "name": "sceDmaGetChan",
+  "lib": "libdma"
+ },
+ "0x00105170": {
+  "name": "sceDmaReset",
+  "lib": "libdma"
+ },
+ "0x00105250": {
+  "name": "sceDmaPutEnv",
+  "lib": "libdma"
+ },
+ "0x00105428": {
+  "name": "sceDmaGetEnv",
+  "lib": "libdma"
+ },
+ "0x00105478": {
+  "name": "sceDmaSend",
+  "lib": "libdma"
+ },
+ "0x001054E0": {
+  "name": "sceDmaSendN",
+  "lib": "libdma"
+ },
+ "0x00105558": {
+  "name": "sceDmaSendI",
+  "lib": "libdma"
+ },
+ "0x001055D0": {
+  "name": "sceDmaRecv",
+  "lib": "libdma"
+ },
+ "0x00105618": {
+  "name": "sceDmaRecvN",
+  "lib": "libdma"
+ },
+ "0x00105698": {
+  "name": "sceDmaRecvI",
+  "lib": "libdma"
+ },
+ "0x00105718": {
+  "name": "sceDmaSync",
+  "lib": "libdma"
+ },
+ "0x00105750": {
+  "name": "sceDmaWatch",
+  "lib": "libdma"
+ },
+ "0x00105788": {
+  "name": "sceDmaPause",
+  "lib": "libdma"
+ },
+ "0x00105A68": {
+  "name": "sceGifPkCloseGifTag",
+  "lib": "libpkt"
+ },
+ "0x00105B38": {
+  "name": "sceGifPkAddGsAD",
+  "lib": "libpkt"
+ },
+ "0x00105B60": {
+  "name": "sceGifPkRefLoadImage",
+  "lib": "libpkt"
+ },
+ "0x00105DF0": {
+  "name": "sceVif1PkNext",
+  "lib": "libpkt"
+ },
+ "0x00105F68": {
+  "name": "sceVif1PkRet",
+  "lib": "libpkt"
+ },
+ "0x001060F8": {
+  "name": "sceVif1PkOpenDirectCode",
+  "lib": "libpkt"
+ },
+ "0x00106198": {
+  "name": "sceVif1PkCloseGifTag",
+  "lib": "libpkt"
+ },
+ "0x001063E8": {
+  "name": "sceVif1PkAddGsAD",
+  "lib": "libpkt"
+ },
+ "0x00106418": {
+  "name": "sceVif1PkRefLoadImage",
+  "lib": "libpkt"
+ },
+ "0x00106600": {
+  "name": "sceVif1PkOpenDirectHLCode",
+  "lib": "libpkt"
+ },
+ "0x00106758": {
+  "name": "sceVu0ApplyMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106788": {
+  "name": "sceVu0MulMatrix",
+  "lib": "libvu0"
+ },
+ "0x001067F0": {
+  "name": "sceVu0InnerProduct",
+  "lib": "libvu0"
+ },
+ "0x00106818": {
+  "name": "sceVu0Normalize",
+  "lib": "libvu0"
+ },
+ "0x00106858": {
+  "name": "sceVu0TransposeMatrix",
+  "lib": "libvu0"
+ },
+ "0x001068A0": {
+  "name": "sceVu0InversMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106910": {
+  "name": "sceVu0DivVector",
+  "lib": "libvu0"
+ },
+ "0x00106930": {
+  "name": "sceVu0DivVectorXYZ",
+  "lib": "libvu0"
+ },
+ "0x00106950": {
+  "name": "sceVu0InterVector",
+  "lib": "libvu0"
+ },
+ "0x001069D8": {
+  "name": "sceVu0TransMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106A18": {
+  "name": "sceVu0CopyMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106A80": {
+  "name": "sceVu0UnitMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106AA8": {
+  "name": "_sceVu0ecossin",
+  "lib": "libvu0"
+ },
+ "0x00106B20": {
+  "name": "sceVu0RotMatrixZ",
+  "lib": "libvu0"
+ },
+ "0x00106BC8": {
+  "name": "sceVu0RotMatrixX",
+  "lib": "libvu0"
+ },
+ "0x00106C70": {
+  "name": "sceVu0RotMatrixY",
+  "lib": "libvu0"
+ },
+ "0x00106D18": {
+  "name": "sceVu0RotMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106D68": {
+  "name": "sceVu0ClampVector",
+  "lib": "libvu0"
+ },
+ "0x00106D90": {
+  "name": "sceVu0CameraMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106E40": {
+  "name": "sceVu0NormalLightMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106F00": {
+  "name": "sceVu0LightColorMatrix",
+  "lib": "libvu0"
+ },
+ "0x00106F68": {
+  "name": "sceVu0ViewScreenMatrix",
+  "lib": "libvu0"
+ },
+ "0x00107068": {
+  "name": "sceVu0DropShadowMatrix",
+  "lib": "libvu0"
+ },
+ "0x001071F8": {
+  "name": "sceVu0RotTransPersN",
+  "lib": "libvu0"
+ },
+ "0x00107250": {
+  "name": "sceVu0RotTransPers",
+  "lib": "libvu0"
+ },
+ "0x001072B8": {
+  "name": "sceVu0InterVectorXYZ",
+  "lib": "libvu0"
+ },
+ "0x00107300": {
+  "name": "sceVu0ClipScreen",
+  "lib": "libvu0"
+ },
+ "0x00107348": {
+  "name": "sceVu0ClipScreen3",
+  "lib": "libvu0"
+ },
+ "0x001073A8": {
+  "name": "sceVu0ClipAll",
+  "lib": "libvu0"
+ },
+ "0x00107438": {
+  "name": "sceVpu0Reset",
+  "lib": "libvu0"
+ },
+ "0x001074A0": {
+  "name": "_motionComp0",
+  "lib": "libmpeg"
+ },
+ "0x001076F0": {
+  "name": "_getAllRefs",
+  "lib": "libmpeg"
+ },
+ "0x00107DF8": {
+  "name": "_getRef0",
+  "lib": "libmpeg"
+ },
+ "0x00108218": {
+  "name": "_doMC",
+  "lib": "libmpeg"
+ },
+ "0x00108438": {
+  "name": "_rix_000",
+  "lib": "libmpeg"
+ },
+ "0x001084B0": {
+  "name": "_ri0_000",
+  "lib": "libmpeg"
+ },
+ "0x00108548": {
+  "name": "_rix_001",
+  "lib": "libmpeg"
+ },
+ "0x00108600": {
+  "name": "_ri0_001",
+  "lib": "libmpeg"
+ },
+ "0x001086D0": {
+  "name": "_rix_010",
+  "lib": "libmpeg"
+ },
+ "0x00108780": {
+  "name": "_ri0_010",
+  "lib": "libmpeg"
+ },
+ "0x00108838": {
+  "name": "_rix_011",
+  "lib": "libmpeg"
+ },
+ "0x00108930": {
+  "name": "_ri0_011",
+  "lib": "libmpeg"
+ },
+ "0x00108A30": {
+  "name": "_rix_100",
+  "lib": "libmpeg"
+ },
+ "0x00108AD0": {
+  "name": "_ri0_100",
+  "lib": "libmpeg"
+ },
+ "0x00108B80": {
+  "name": "_rix_101",
+  "lib": "libmpeg"
+ },
+ "0x00108C60": {
+  "name": "_ri0_101",
+  "lib": "libmpeg"
+ },
+ "0x00108D48": {
+  "name": "_rix_110",
+  "lib": "libmpeg"
+ },
+ "0x00108E20": {
+  "name": "_ri0_110",
+  "lib": "libmpeg"
+ },
+ "0x00108EF0": {
+  "name": "_rix_111",
+  "lib": "libmpeg"
+ },
+ "0x00109010": {
+  "name": "_ri0_111",
+  "lib": "libmpeg"
+ },
+ "0x00109128": {
+  "name": "_copyAddRefImage",
+  "lib": "libmpeg"
+ },
+ "0x00109188": {
+  "name": "_copyRefImage",
+  "lib": "libmpeg"
+ },
+ "0x001091E8": {
+  "name": "_ipuSetMPEG1",
+  "lib": "libmpeg"
+ },
+ "0x00109210": {
+  "name": "_waitBdecOut",
+  "lib": "libmpeg"
+ },
+ "0x001094C8": {
+  "name": "_dualPrimeVector",
+  "lib": "libmpeg"
+ },
+ "0x00109650": {
+  "name": "_mbAddressIncrement",
+  "lib": "libmpeg"
+ },
+ "0x00109760": {
+  "name": "_pictureData0",
+  "lib": "libmpeg"
+ },
+ "0x00109878": {
+  "name": "_sliceA0",
+  "lib": "libmpeg"
+ },
+ "0x001099A8": {
+  "name": "_slice0",
+  "lib": "libmpeg"
+ },
+ "0x00109BA8": {
+  "name": "_skipMB0",
+  "lib": "libmpeg"
+ },
+ "0x00109C68": {
+  "name": "_decMB0",
+  "lib": "libmpeg"
+ },
+ "0x0010A198": {
+  "name": "_motionVectors",
+  "lib": "libmpeg"
+ },
+ "0x0010A338": {
+  "name": "_motionVector",
+  "lib": "libmpeg"
+ },
+ "0x0010A488": {
+  "name": "_sendIpuCommand",
+  "lib": "libmpeg"
+ },
+ "0x0010A4B8": {
+  "name": "_waitIpuIdle",
+  "lib": "libmpeg"
+ },
+ "0x0010A620": {
+  "name": "_waitIpuIdle64",
+  "lib": "libmpeg"
+ },
+ "0x0010A7A8": {
+  "name": "_ipuVdec",
+  "lib": "libmpeg"
+ },
+ "0x0010AA18": {
+  "name": "_peepBit",
+  "lib": "libmpeg"
+ },
+ "0x0010AB38": {
+  "name": "_flushBuf",
+  "lib": "libmpeg"
+ },
+ "0x0010AC48": {
+  "name": "_nextBit",
+  "lib": "libmpeg"
+ },
+ "0x0010ADB8": {
+  "name": "_nextStartCode",
+  "lib": "libmpeg"
+ },
+ "0x0010AE38": {
+  "name": "_sliceB",
+  "lib": "libmpeg"
+ },
+ "0x0010AEA0": {
+  "name": "_nextHeader",
+  "lib": "libmpeg"
+ },
+ "0x0010AFC0": {
+  "name": "_pictureHeader",
+  "lib": "libmpeg"
+ },
+ "0x0010B088": {
+  "name": "_extensionAndUserData",
+  "lib": "libmpeg"
+ },
+ "0x0010B1B0": {
+  "name": "_pictureCodingExtension",
+  "lib": "libmpeg"
+ },
+ "0x0010B3A0": {
+  "name": "_extrainfo",
+  "lib": "libmpeg"
+ },
+ "0x0010B3E8": {
+  "name": "_updateTempTackData",
+  "lib": "libmpeg"
+ },
+ "0x0010B460": {
+  "name": "_groupOfPicturesHeader",
+  "lib": "libmpeg"
+ },
+ "0x0010B500": {
+  "name": "_quantMatrixExtension",
+  "lib": "libmpeg"
+ },
+ "0x0010B5C8": {
+  "name": "_pictureDisplayExtension",
+  "lib": "libmpeg"
+ },
+ "0x0010B6C0": {
+  "name": "_copyrightExtension",
+  "lib": "libmpeg"
+ },
+ "0x0010B750": {
+  "name": "_decPicture",
+  "lib": "libmpeg"
+ },
+ "0x0010B820": {
+  "name": "_outputFrame",
+  "lib": "libmpeg"
+ },
+ "0x0010B8B0": {
+  "name": "_updateRefImage",
+  "lib": "libmpeg"
+ },
+ "0x0010BB68": {
+  "name": "_isOutSizeOK",
+  "lib": "libmpeg"
+ },
+ "0x0010BC08": {
+  "name": "_cpr8",
+  "lib": "libmpeg"
+ },
+ "0x0010BE98": {
+  "name": "_markOutput",
+  "lib": "libmpeg"
+ },
+ "0x0010BEC0": {
+  "name": "_getPtsDtsFlags",
+  "lib": "libmpeg"
+ },
+ "0x0010C038": {
+  "name": "_dispRefImage",
+  "lib": "libmpeg"
+ },
+ "0x0010C148": {
+  "name": "_dispRefImageField",
+  "lib": "libmpeg"
+ },
+ "0x0010C300": {
+  "name": "dmaRefImage",
+  "lib": "libmpeg"
+ },
+ "0x0010C470": {
+  "name": "receiveDataFromIPU",
+  "lib": "libmpeg"
+ },
+ "0x0010C4F8": {
+  "name": "_doCSC",
+  "lib": "libmpeg"
+ },
+ "0x0010C620": {
+  "name": "_ch3dmaCSC",
+  "lib": "libmpeg"
+ },
+ "0x0010C768": {
+  "name": "_doCSC2",
+  "lib": "libmpeg"
+ },
+ "0x0010C928": {
+  "name": "_ch4dma",
+  "lib": "libmpeg"
+ },
+ "0x0010CA00": {
+  "name": "_csc_storeRefImage",
+  "lib": "libmpeg"
+ },
+ "0x0010CC88": {
+  "name": "_sysbitInit",
+  "lib": "libmpeg"
+ },
+ "0x0010CCE0": {
+  "name": "_sysbitFlush",
+  "lib": "libmpeg"
+ },
+ "0x0010CD78": {
+  "name": "_sysbitGet",
+  "lib": "libmpeg"
+ },
+ "0x0010CDC8": {
+  "name": "_sysbitMarker",
+  "lib": "libmpeg"
+ },
+ "0x0010CE10": {
+  "name": "_sysbitJump",
+  "lib": "libmpeg"
+ },
+ "0x0010CE68": {
+  "name": "_sysbitPtr",
+  "lib": "libmpeg"
+ },
+ "0x0010CE98": {
+  "name": "_type2id",
+  "lib": "libmpeg"
+ },
+ "0x0010D120": {
+  "name": "sceMpegDemuxPssRing",
+  "lib": "libmpeg"
+ },
+ "0x0010D450": {
+  "name": "sceMpegAddStrCallback",
+  "lib": "libmpeg"
+ },
+ "0x0010D548": {
+  "name": "_pack_header",
+  "lib": "libmpeg"
+ },
+ "0x0010D698": {
+  "name": "_system_header",
+  "lib": "libmpeg"
+ },
+ "0x0010D708": {
+  "name": "_PES_packet",
+  "lib": "libmpeg"
+ },
+ "0x0010DCB8": {
+  "name": "sceMpegInit",
+  "lib": "libmpeg"
+ },
+ "0x0010DD68": {
+  "name": "sceMpegCreate",
+  "lib": "libmpeg"
+ },
+ "0x0010DF80": {
+  "name": "sceMpegAddBs",
+  "lib": "libmpeg"
+ },
+ "0x0010DFC0": {
+  "name": "sceMpegGetPicture",
+  "lib": "libmpeg"
+ },
+ "0x0010E008": {
+  "name": "sceMpegGetPictureRAW8",
+  "lib": "libmpeg"
+ },
+ "0x0010E050": {
+  "name": "sceMpegGetPictureRAW8xy",
+  "lib": "libmpeg"
+ },
+ "0x0010E0C8": {
+  "name": "sceMpegGetDecodeMode",
+  "lib": "libmpeg"
+ },
+ "0x0010E108": {
+  "name": "sceMpegReset",
+  "lib": "libmpeg"
+ },
+ "0x0010E168": {
+  "name": "sceMpegClearRefBuff",
+  "lib": "libmpeg"
+ },
+ "0x0010E1C0": {
+  "name": "sceMpegAddCallback",
+  "lib": "libmpeg"
+ },
+ "0x0010E1F8": {
+  "name": "_dispatchMpegCallback",
+  "lib": "libmpeg"
+ },
+ "0x0010E270": {
+  "name": "_dispatchMpegCbNodata",
+  "lib": "libmpeg"
+ },
+ "0x0010E400": {
+  "name": "_getpic",
+  "lib": "libmpeg"
+ },
+ "0x0010E5B8": {
+  "name": "_decodeOrSkipFrame",
+  "lib": "libmpeg"
+ },
+ "0x0010E6D8": {
+  "name": "_decodeOrSkip",
+  "lib": "libmpeg"
+ },
+ "0x0010E720": {
+  "name": "_decodeOrSkipField",
+  "lib": "libmpeg"
+ },
+ "0x0010E898": {
+  "name": "_sceMpegFlush",
+  "lib": "libmpeg"
+ },
+ "0x0010E910": {
+  "name": "_lastFrame",
+  "lib": "libmpeg"
+ },
+ "0x0010E990": {
+  "name": "_clearOnce",
+  "lib": "libmpeg"
+ },
+ "0x0010E9F0": {
+  "name": "_clearEach",
+  "lib": "libmpeg"
+ },
+ "0x0010EAC8": {
+  "name": "_Error1",
+  "lib": "libmpeg"
+ },
+ "0x0010EB00": {
+  "name": "_Error",
+  "lib": "libmpeg"
+ },
+ "0x0010EB58": {
+  "name": "_sendDataToIPU",
+  "lib": "libmpeg"
+ },
+ "0x0010EC58": {
+  "name": "_RefImageInit",
+  "lib": "libmpeg"
+ },
+ "0x0010EC78": {
+  "name": "_sequenceHeader",
+  "lib": "libmpeg"
+ },
+ "0x0010EDA0": {
+  "name": "_initSeq",
+  "lib": "libmpeg"
+ },
+ "0x0010F048": {
+  "name": "_initRefImages",
+  "lib": "libmpeg"
+ },
+ "0x0010F128": {
+  "name": "_setDefaultQM",
+  "lib": "libmpeg"
+ },
+ "0x0010F208": {
+  "name": "_sequenceExtension",
+  "lib": "libmpeg"
+ },
+ "0x0010F338": {
+  "name": "_sequenceDisplayExtension",
+  "lib": "libmpeg"
+ },
+ "0x0010F458": {
+  "name": "setD3_CHCR",
+  "lib": "libipu"
+ },
+ "0x0010F4D0": {
+  "name": "setD4_CHCR",
+  "lib": "libipu"
+ },
+ "0x0010F548": {
+  "name": "sceIpuStopDMA",
+  "lib": "libipu"
+ },
+ "0x0010F630": {
+  "name": "sceIpuRestartDMA",
+  "lib": "libipu"
+ },
+ "0x0010F780": {
+  "name": "sceIpuSync",
+  "lib": "libipu"
+ },
+ "0x0010F7E8": {
+  "name": "setD4_CHCR",
+  "lib": "libipu"
+ },
+ "0x0010F860": {
+  "name": "sceIpuInit",
+  "lib": "libipu"
+ },
+ "0x00110370": {
+  "name": "VSync",
+  "lib": "libkernl"
+ },
+ "0x00110400": {
+  "name": "VSync2",
+  "lib": "libkernl"
+ },
+ "0x001104A8": {
+  "name": "write",
+  "lib": "libkernl"
+ },
+ "0x00110528": {
+  "name": "read",
+  "lib": "libkernl"
+ },
+ "0x001105E0": {
+  "name": "sbrk",
+  "lib": "libkernl"
+ },
+ "0x001106B8": {
+  "name": "kill",
+  "lib": "libkernl"
+ },
+ "0x00110730": {
+  "name": "_sceSDC",
+  "lib": "libkernl"
+ },
+ "0x00110870": {
+  "name": "_sceIDC",
+  "lib": "libkernl"
+ },
+ "0x00110BE0": {
+  "name": "topThread",
+  "lib": "libkernl"
+ },
+ "0x00110CB8": {
+  "name": "InitThread",
+  "lib": "libkernl"
+ },
+ "0x00110D90": {
+  "name": "iWakeupThread",
+  "lib": "libkernl"
+ },
+ "0x00110E28": {
+  "name": "iRotateThreadReadyQueue",
+  "lib": "libkernl"
+ },
+ "0x00110EA8": {
+  "name": "iSuspendThread",
+  "lib": "libkernl"
+ },
+ "0x00110F40": {
+  "name": "DelayThread",
+  "lib": "libkernl"
+ },
+ "0x00111008": {
+  "name": "_DelayThreadHandler",
+  "lib": "libkernl"
+ },
+ "0x00111030": {
+  "name": "sceDeci2Open",
+  "lib": "libkernl"
+ },
+ "0x00111078": {
+  "name": "sceDeci2Close",
+  "lib": "libkernl"
+ },
+ "0x001110A0": {
+  "name": "sceDeci2ReqSend",
+  "lib": "libkernl"
+ },
+ "0x001110D0": {
+  "name": "sceDeci2Poll",
+  "lib": "libkernl"
+ },
+ "0x001110F8": {
+  "name": "sceDeci2GrpOpen",
+  "lib": "libkernl"
+ },
+ "0x00111128": {
+  "name": "sceDeci2GrpClose",
+  "lib": "libkernl"
+ },
+ "0x00111150": {
+  "name": "sceDeci2ExRecv",
+  "lib": "libkernl"
+ },
+ "0x00111188": {
+  "name": "sceDeci2ExSend",
+  "lib": "libkernl"
+ },
+ "0x001111C0": {
+  "name": "sceDeci2ExReqSend",
+  "lib": "libkernl"
+ },
+ "0x001111F0": {
+  "name": "sceDeci2ExLock",
+  "lib": "libkernl"
+ },
+ "0x00111218": {
+  "name": "sceDeci2ExUnLock",
+  "lib": "libkernl"
+ },
+ "0x00111240": {
+  "name": "kputs",
+  "lib": "libkernl"
+ },
+ "0x00111290": {
+  "name": "QueuePeekWriteDone",
+  "lib": "libkernl"
+ },
+ "0x001112D0": {
+  "name": "QueuePeekReadDone",
+  "lib": "libkernl"
+ },
+ "0x00111310": {
+  "name": "sceTtyHandler",
+  "lib": "libkernl"
+ },
+ "0x001114A8": {
+  "name": "sceTtyWrite",
+  "lib": "libkernl"
+ },
+ "0x00111620": {
+  "name": "sceTtyRead",
+  "lib": "libkernl"
+ },
+ "0x001116F0": {
+  "name": "sceTtyInit",
+  "lib": "libkernl"
+ },
+ "0x001117B0": {
+  "name": "kputchar",
+  "lib": "libkernl"
+ },
+ "0x001117F0": {
+  "name": "deci2Putchar",
+  "lib": "libkernl"
+ },
+ "0x001118A0": {
+  "name": "serialPutchar",
+  "lib": "libkernl"
+ },
+ "0x001118D8": {
+  "name": "ftoi",
+  "lib": "libkernl"
+ },
+ "0x00111970": {
+  "name": "printfloat",
+  "lib": "libkernl"
+ },
+ "0x00111AD8": {
+  "name": "_printf",
+  "lib": "libkernl"
+ },
+ "0x001120D0": {
+  "name": "kprintf",
+  "lib": "libkernl"
+ },
+ "0x00112108": {
+  "name": "scePrintf",
+  "lib": "libkernl"
+ },
+ "0x001121E0": {
+  "name": "sceSifInitCmd",
+  "lib": "libkernl"
+ },
+ "0x00112460": {
+  "name": "sceSifExitCmd",
+  "lib": "libkernl"
+ },
+ "0x001124C8": {
+  "name": "sceSifAddCmdHandler",
+  "lib": "libkernl"
+ },
+ "0x00112540": {
+  "name": "sceSifRemoveCmdHandler",
+  "lib": "libkernl"
+ },
+ "0x00112590": {
+  "name": "_sceSifSendCmd",
+  "lib": "libkernl"
+ },
+ "0x001126C8": {
+  "name": "sceSifSendCmd",
+  "lib": "libkernl"
+ },
+ "0x00112708": {
+  "name": "isceSifSendCmd",
+  "lib": "libkernl"
+ },
+ "0x00112748": {
+  "name": "_sceSifCmdIntrHdlr",
+  "lib": "libkernl"
+ },
+ "0x00112890": {
+  "name": "sceSifWriteBackDCache",
+  "lib": "libkernl"
+ },
+ "0x00112940": {
+  "name": "sceSifInitRpc",
+  "lib": "libkernl"
+ },
+ "0x00112BD0": {
+  "name": "_sceRpcGetFPacket",
+  "lib": "libkernl"
+ },
+ "0x00112C00": {
+  "name": "_sceRpcGetFPacket2",
+  "lib": "libkernl"
+ },
+ "0x00112C40": {
+  "name": "_request_end",
+  "lib": "libkernl"
+ },
+ "0x00112D10": {
+  "name": "_alarm_rdata",
+  "lib": "libkernl"
+ },
+ "0x00112D50": {
+  "name": "_request_rdata",
+  "lib": "libkernl"
+ },
+ "0x00112E20": {
+  "name": "sceSifGetOtherData",
+  "lib": "libkernl"
+ },
+ "0x00112F78": {
+  "name": "_search_svdata",
+  "lib": "libkernl"
+ },
+ "0x00112FC8": {
+  "name": "_alarm_bind",
+  "lib": "libkernl"
+ },
+ "0x00113008": {
+  "name": "_request_bind",
+  "lib": "libkernl"
+ },
+ "0x001130D8": {
+  "name": "sceSifBindRpc",
+  "lib": "libkernl"
+ },
+ "0x00113218": {
+  "name": "_request_call",
+  "lib": "libkernl"
+ },
+ "0x001132A8": {
+  "name": "sceSifCallRpc",
+  "lib": "libkernl"
+ },
+ "0x001134A0": {
+  "name": "sceSifCheckStatRpc",
+  "lib": "libkernl"
+ },
+ "0x001134E0": {
+  "name": "sceSifSetRpcQueue",
+  "lib": "libkernl"
+ },
+ "0x00113578": {
+  "name": "sceSifRegisterRpc",
+  "lib": "libkernl"
+ },
+ "0x00113648": {
+  "name": "sceSifRemoveRpc",
+  "lib": "libkernl"
+ },
+ "0x001136E0": {
+  "name": "sceSifRemoveRpcQueue",
+  "lib": "libkernl"
+ },
+ "0x00113770": {
+  "name": "sceSifGetNextRequest",
+  "lib": "libkernl"
+ },
+ "0x001137C8": {
+  "name": "sceSifExecRequest",
+  "lib": "libkernl"
+ },
+ "0x00113990": {
+  "name": "sceSifRpcLoop",
+  "lib": "libkernl"
+ },
+ "0x001139D0": {
+  "name": "_sceFsIobSemaMK",
+  "lib": "libkernl"
+ },
+ "0x00113A30": {
+  "name": "new_iob",
+  "lib": "libkernl"
+ },
+ "0x00113AB8": {
+  "name": "get_iob",
+  "lib": "libkernl"
+ },
+ "0x00113B28": {
+  "name": "_sceFs_Rcv_Intr",
+  "lib": "libkernl"
+ },
+ "0x00113EE0": {
+  "name": "_sceFsSemInit",
+  "lib": "libkernl"
+ },
+ "0x00113F30": {
+  "name": "_sceFsWaitS",
+  "lib": "libkernl"
+ },
+ "0x00113F70": {
+  "name": "scePowerOffHandler",
+  "lib": "libkernl"
+ },
+ "0x00114018": {
+  "name": "_sceFs_Poff_Intr",
+  "lib": "libkernl"
+ },
+ "0x00114060": {
+  "name": "sceFsInit",
+  "lib": "libkernl"
+ },
+ "0x001142F8": {
+  "name": "sceFsReset",
+  "lib": "libkernl"
+ },
+ "0x00114330": {
+  "name": "sceOpen",
+  "lib": "libkernl"
+ },
+ "0x001145B8": {
+  "name": "sceClose",
+  "lib": "libkernl"
+ },
+ "0x00114738": {
+  "name": "sceLseek",
+  "lib": "libkernl"
+ },
+ "0x00114970": {
+  "name": "sceRead",
+  "lib": "libkernl"
+ },
+ "0x00114BD0": {
+  "name": "sceWrite",
+  "lib": "libkernl"
+ },
+ "0x00114E90": {
+  "name": "sceIoctl",
+  "lib": "libkernl"
+ },
+ "0x00115208": {
+  "name": "sceIoctl2",
+  "lib": "libkernl"
+ },
+ "0x001153E8": {
+  "name": "_sceCallCode",
+  "lib": "libkernl"
+ },
+ "0x001155B0": {
+  "name": "sceMkdir",
+  "lib": "libkernl"
+ },
+ "0x00115780": {
+  "name": "sceFormat",
+  "lib": "libkernl"
+ },
+ "0x001159F0": {
+  "name": "sceAddDrv",
+  "lib": "libkernl"
+ },
+ "0x00115B30": {
+  "name": "sceDopen",
+  "lib": "libkernl"
+ },
+ "0x00115BF8": {
+  "name": "sceDclose",
+  "lib": "libkernl"
+ },
+ "0x00115D60": {
+  "name": "sceDread",
+  "lib": "libkernl"
+ },
+ "0x00115EB8": {
+  "name": "sceGetstat",
+  "lib": "libkernl"
+ },
+ "0x00116058": {
+  "name": "sceChstat",
+  "lib": "libkernl"
+ },
+ "0x00116298": {
+  "name": "sceRename",
+  "lib": "libkernl"
+ },
+ "0x001164A8": {
+  "name": "sceSync",
+  "lib": "libkernl"
+ },
+ "0x00116640": {
+  "name": "sceMount",
+  "lib": "libkernl"
+ },
+ "0x001168D0": {
+  "name": "sceLseek64",
+  "lib": "libkernl"
+ },
+ "0x00116B08": {
+  "name": "sceDevctl",
+  "lib": "libkernl"
+ },
+ "0x00116D40": {
+  "name": "sceSymlink",
+  "lib": "libkernl"
+ },
+ "0x00116F20": {
+  "name": "sceReadlink",
+  "lib": "libkernl"
+ },
+ "0x001170E8": {
+  "name": "sceSifInitIopHeap",
+  "lib": "libkernl"
+ },
+ "0x00117170": {
+  "name": "sceSifAllocIopHeap",
+  "lib": "libkernl"
+ },
+ "0x001171E0": {
+  "name": "sceSifAllocSysMemory",
+  "lib": "libkernl"
+ },
+ "0x001172F8": {
+  "name": "sceSifLoadIopHeap",
+  "lib": "libkernl"
+ },
+ "0x001173E8": {
+  "name": "sceSifQueryMemSize",
+  "lib": "libkernl"
+ },
+ "0x00117458": {
+  "name": "sceSifQueryMaxFreeMemSize",
+  "lib": "libkernl"
+ },
+ "0x001174C8": {
+  "name": "sceSifQueryTotalFreeMemSize",
+  "lib": "libkernl"
+ },
+ "0x00117538": {
+  "name": "sceSifQueryBlockTopAddress",
+  "lib": "libkernl"
+ },
+ "0x001175B8": {
+  "name": "sceSifQueryBlockSize",
+  "lib": "libkernl"
+ },
+ "0x00117638": {
+  "name": "_lf_bind",
+  "lib": "libkernl"
+ },
+ "0x001177C8": {
+  "name": "sceSifLoadFileReset",
+  "lib": "libkernl"
+ },
+ "0x00117800": {
+  "name": "_sceSifLoadModuleBuffer",
+  "lib": "libkernl"
+ },
+ "0x00117A08": {
+  "name": "sceSifStopModule",
+  "lib": "libkernl"
+ },
+ "0x00117C10": {
+  "name": "sceSifUnloadModule",
+  "lib": "libkernl"
+ },
+ "0x00117CA0": {
+  "name": "sceSifSearchModuleByName",
+  "lib": "libkernl"
+ },
+ "0x00117D40": {
+  "name": "sceSifSearchModuleByAddress",
+  "lib": "libkernl"
+ },
+ "0x00117E10": {
+  "name": "_sceSifLoadModule",
+  "lib": "libkernl"
+ },
+ "0x00118078": {
+  "name": "_sceSifLoadElfPart",
+  "lib": "libkernl"
+ },
+ "0x001181A0": {
+  "name": "sceSifLoadElf",
+  "lib": "libkernl"
+ },
+ "0x001181C8": {
+  "name": "sceSifGetIopAddr",
+  "lib": "libkernl"
+ },
+ "0x001182B8": {
+  "name": "sceSifSetIopAddr",
+  "lib": "libkernl"
+ },
+ "0x00118398": {
+  "name": "sceSifResetIop",
+  "lib": "libkernl"
+ },
+ "0x001184F0": {
+  "name": "sceSifIsAliveIop",
+  "lib": "libkernl"
+ },
+ "0x00118518": {
+  "name": "sceSifSyncIop",
+  "lib": "libkernl"
+ },
+ "0x00118568": {
+  "name": "sceSifRebootIop",
+  "lib": "libkernl"
+ },
+ "0x00118678": {
+  "name": "SetTLBHandler",
+  "lib": "libkernl"
+ },
+ "0x001186D8": {
+  "name": "SetDebugHandler",
+  "lib": "libkernl"
+ },
+ "0x00118770": {
+  "name": "kCopy",
+  "lib": "libkernl"
+ },
+ "0x001187C8": {
+  "name": "InitTLBFunctions",
+  "lib": "libkernl"
+ },
+ "0x001188C0": {
+  "name": "SetTLBEntry",
+  "lib": "libkernl"
+ },
+ "0x00118950": {
+  "name": "InitTLB",
+  "lib": "libkernl"
+ },
+ "0x00118990": {
+  "name": "InitTLB32MB",
+  "lib": "libkernl"
+ },
+ "0x00118BC0": {
+  "name": "_kTLBException",
+  "lib": "libkernl"
+ },
+ "0x00118D00": {
+  "name": "_kExitTLBHandler",
+  "lib": "libkernl"
+ },
+ "0x00118E00": {
+  "name": "_kDebugException",
+  "lib": "libkernl"
+ },
+ "0x00118F20": {
+  "name": "DIntr",
+  "lib": "libkernl"
+ },
+ "0x00118F90": {
+  "name": "supplement_crt0",
+  "lib": "libkernl"
+ },
+ "0x00118FF8": {
+  "name": "kCopy",
+  "lib": "libkernl"
+ },
+ "0x00119030": {
+  "name": "kFindAddress",
+  "lib": "libkernl"
+ },
+ "0x00119080": {
+  "name": "GetSystemCallEntry",
+  "lib": "libkernl"
+ },
+ "0x001190B8": {
+  "name": "InitSystemCallTableAddress",
+  "lib": "libkernl"
+ },
+ "0x001191C8": {
+  "name": "_InitSys",
+  "lib": "libkernl"
+ },
+ "0x00119240": {
+  "name": "kCopy",
+  "lib": "libkernl"
+ },
+ "0x00119288": {
+  "name": "PatchIsNeeded",
+  "lib": "libkernl"
+ },
+ "0x001192F0": {
+  "name": "InitExecPS2",
+  "lib": "libkernl"
+ },
+ "0x001193B0": {
+  "name": "kCopy",
+  "lib": "libkernl"
+ },
+ "0x001193F0": {
+  "name": "SetArg",
+  "lib": "libkernl"
+ },
+ "0x00119510": {
+  "name": "ExecPS2",
+  "lib": "libkernl"
+ },
+ "0x00119580": {
+  "name": "LoadExecPS2",
+  "lib": "libkernl"
+ },
+ "0x001195F0": {
+  "name": "ExecOSD",
+  "lib": "libkernl"
+ },
+ "0x00119660": {
+  "name": "kCopy",
+  "lib": "libkernl"
+ },
+ "0x001196A8": {
+  "name": "InitAlarm",
+  "lib": "libkernl"
+ },
+ "0x00119780": {
+  "name": "SetT2",
+  "lib": "libkernl"
+ },
+ "0x00119820": {
+  "name": "InitTimer",
+  "lib": "libkernl"
+ },
+ "0x00119978": {
+  "name": "EndTimer",
+  "lib": "libkernl"
+ },
+ "0x00119A30": {
+  "name": "GetTimerPreScaleFactor",
+  "lib": "libkernl"
+ },
+ "0x00119A60": {
+  "name": "StartTimerSystemTime",
+  "lib": "libkernl"
+ },
+ "0x00119AF0": {
+  "name": "StopTimerSystemTime",
+  "lib": "libkernl"
+ },
+ "0x00119B70": {
+  "name": "SetNextComp",
+  "lib": "libkernl"
+ },
+ "0x00119D00": {
+  "name": "InsertAlarm",
+  "lib": "libkernl"
+ },
+ "0x00119D88": {
+  "name": "UnlinkAlarm",
+  "lib": "libkernl"
+ },
+ "0x00119DC0": {
+  "name": "cbTimerHandler",
+  "lib": "libkernl"
+ },
+ "0x0011A060": {
+  "name": "iGetTimerSystemTime",
+  "lib": "libkernl"
+ },
+ "0x0011A0B0": {
+  "name": "GetTimerSystemTime",
+  "lib": "libkernl"
+ },
+ "0x0011A130": {
+  "name": "iAllocTimerCounter",
+  "lib": "libkernl"
+ },
+ "0x0011A1A0": {
+  "name": "AllocTimerCounter",
+  "lib": "libkernl"
+ },
+ "0x0011A1E8": {
+  "name": "iFreeTimerCounter",
+  "lib": "libkernl"
+ },
+ "0x0011A2D8": {
+  "name": "iGetTimerUsedUnusedCounters",
+  "lib": "libkernl"
+ },
+ "0x0011A328": {
+  "name": "GetTimerUsedUnusedCounters",
+  "lib": "libkernl"
+ },
+ "0x0011A388": {
+  "name": "iStartTimerCounter",
+  "lib": "libkernl"
+ },
+ "0x0011A488": {
+  "name": "iStopTimerCounter",
+  "lib": "libkernl"
+ },
+ "0x0011A5A0": {
+  "name": "SetTimerCount",
+  "lib": "libkernl"
+ },
+ "0x0011A708": {
+  "name": "iGetTimerCount",
+  "lib": "libkernl"
+ },
+ "0x0011A7C8": {
+  "name": "iSetTimerHandler",
+  "lib": "libkernl"
+ },
+ "0x0011A8C0": {
+  "name": "SetTimerHandler",
+  "lib": "libkernl"
+ },
+ "0x0011AB98": {
+  "name": "SetTimerAlarm",
+  "lib": "libkernl"
+ },
+ "0x0011ACC8": {
+  "name": "iSetTimerAlarm",
+  "lib": "libkernl"
+ },
+ "0x0011ADB8": {
+  "name": "ReleaseTimerAlarm",
+  "lib": "libkernl"
+ },
+ "0x0011AE60": {
+  "name": "iReleaseTimerAlarm",
+  "lib": "libkernl"
+ },
+ "0x0011AF00": {
+  "name": "sceSifSetRebootNotifyBuffer",
+  "lib": "libkernl"
+ },
+ "0x0011AF80": {
+  "name": "sceSifAddRebootNotifyHandler",
+  "lib": "libkernl"
+ },
+ "0x0011B038": {
+  "name": "sceSifRemoveRebootNotifyHandler",
+  "lib": "libkernl"
+ },
+ "0x0011B090": {
+  "name": "sceSifExecNotifyHandler",
+  "lib": "libkernl"
+ },
+ "0x0011B138": {
+  "name": "sceSdRemoteInit",
+  "lib": "libsdr"
+ },
+ "0x0011B1E8": {
+  "name": "sceSdTransToIOP",
+  "lib": "libsdr"
+ },
+ "0x0011B290": {
+  "name": "sceSdRemote",
+  "lib": "libsdr"
+ },
+ "0x0011B618": {
+  "name": "__ieee754_atan2",
+  "lib": "libm"
+ },
+ "0x0011B958": {
+  "name": "__ieee754_sqrt",
+  "lib": "libm"
+ },
+ "0x0011BC78": {
+  "name": "__ieee754_acosf",
+  "lib": "libm"
+ },
+ "0x0011C0A0": {
+  "name": "__ieee754_atan2f",
+  "lib": "libm"
+ },
+ "0x0011C280": {
+  "name": "__ieee754_powf",
+  "lib": "libm"
+ },
+ "0x0011CA60": {
+  "name": "__ieee754_rem_pio2f",
+  "lib": "libm"
+ },
+ "0x0011CE10": {
+  "name": "__ieee754_sqrtf",
+  "lib": "libm"
+ },
+ "0x0011CEE0": {
+  "name": "__kernel_cosf",
+  "lib": "libm"
+ },
+ "0x0011D030": {
+  "name": "__kernel_rem_pio2f",
+  "lib": "libm"
+ },
+ "0x0011D898": {
+  "name": "__kernel_sinf",
+  "lib": "libm"
+ },
+ "0x0011D9A0": {
+  "name": "atan",
+  "lib": "libm"
+ },
+ "0x0011DE68": {
+  "name": "fabs",
+  "lib": "libm"
+ },
+ "0x0011DF28": {
+  "name": "atanf",
+  "lib": "libm"
+ },
+ "0x0011E1F8": {
+  "name": "cosf",
+  "lib": "libm"
+ },
+ "0x0011E2D0": {
+  "name": "fabsf",
+  "lib": "libm"
+ },
+ "0x0011E2F8": {
+  "name": "floorf",
+  "lib": "libm"
+ },
+ "0x0011E498": {
+  "name": "sinf",
+  "lib": "libm"
+ },
+ "0x0011E610": {
+  "name": "sceCdCallback",
+  "lib": "libcdvd"
+ },
+ "0x0011E7E8": {
+  "name": "sceCdInitEeCB",
+  "lib": "libcdvd"
+ },
+ "0x0011E8B8": {
+  "name": "_sceCd_cd_read_intr",
+  "lib": "libcdvd"
+ },
+ "0x0011E970": {
+  "name": "cmd_sem_init",
+  "lib": "libcdvd"
+ },
+ "0x0011EA28": {
+  "name": "cdvd_exit",
+  "lib": "libcdvd"
+ },
+ "0x0011EAC8": {
+  "name": "sceCdPOffCallback",
+  "lib": "libcdvd"
+ },
+ "0x0011EB48": {
+  "name": "_sceCd_Poff_Intr",
+  "lib": "libcdvd"
+ },
+ "0x0011EBA0": {
+  "name": "PowerOffCB",
+  "lib": "libcdvd"
+ },
+ "0x0011EC18": {
+  "name": "sceCdLayerSearchFile",
+  "lib": "libcdvd"
+ },
+ "0x0011F0C0": {
+  "name": "sceCdNcmdDiskReady",
+  "lib": "libcdvd"
+ },
+ "0x0011F158": {
+  "name": "sceCdSync",
+  "lib": "libcdvd"
+ },
+ "0x0011F1F8": {
+  "name": "sceCdSyncS",
+  "lib": "libcdvd"
+ },
+ "0x0011F3D8": {
+  "name": "_sceCdSC",
+  "lib": "libcdvd"
+ },
+ "0x0011F488": {
+  "name": "sceCdInit",
+  "lib": "libcdvd"
+ },
+ "0x0011F960": {
+  "name": "sceCdDiskReady",
+  "lib": "libcdvd"
+ },
+ "0x0011FB68": {
+  "name": "sceCdGetReadPos",
+  "lib": "libcdvd"
+ },
+ "0x0011FB98": {
+  "name": "sceCdRead",
+  "lib": "libcdvd"
+ },
+ "0x0011FD78": {
+  "name": "sceCdReadIOPm",
+  "lib": "libcdvd"
+ },
+ "0x0011FED0": {
+  "name": "sceCdPause",
+  "lib": "libcdvd"
+ },
+ "0x0011FF80": {
+  "name": "sceCdGetError",
+  "lib": "libcdvd"
+ },
+ "0x00120018": {
+  "name": "sceCdStatus",
+  "lib": "libcdvd"
+ },
+ "0x001200D0": {
+  "name": "sceCdMmode",
+  "lib": "libcdvd"
+ },
+ "0x001201A0": {
+  "name": "sceCdStInit",
+  "lib": "libcdvd"
+ },
+ "0x001201D0": {
+  "name": "sceCdStStart",
+  "lib": "libcdvd"
+ },
+ "0x00120208": {
+  "name": "sceCdStSeekF",
+  "lib": "libcdvd"
+ },
+ "0x00120238": {
+  "name": "sceCdStSeek",
+  "lib": "libcdvd"
+ },
+ "0x00120268": {
+  "name": "sceCdStStop",
+  "lib": "libcdvd"
+ },
+ "0x001202A0": {
+  "name": "sceCdStRead",
+  "lib": "libcdvd"
+ },
+ "0x00120428": {
+  "name": "sceCdStPause",
+  "lib": "libcdvd"
+ },
+ "0x00120478": {
+  "name": "sceCdStResume",
+  "lib": "libcdvd"
+ },
+ "0x001204D0": {
+  "name": "sceCdStStat",
+  "lib": "libcdvd"
+ },
+ "0x00120518": {
+  "name": "sceCdStream",
+  "lib": "libcdvd"
+ },
+ "0x00120680": {
+  "name": "_send_to_iop",
+  "lib": "libpad"
+ },
+ "0x00120798": {
+  "name": "scePadInit",
+  "lib": "libpad"
+ },
+ "0x001208D8": {
+  "name": "scePadInit2",
+  "lib": "libpad"
+ },
+ "0x00120978": {
+  "name": "scePadEnd",
+  "lib": "libpad"
+ },
+ "0x001209F8": {
+  "name": "scePadPortOpen",
+  "lib": "libpad"
+ },
+ "0x00120BE0": {
+  "name": "scePadPortClose",
+  "lib": "libpad"
+ },
+ "0x00120C98": {
+  "name": "scePadGetDmaStr",
+  "lib": "libpad"
+ },
+ "0x00120CF8": {
+  "name": "scePadGetFrameCount",
+  "lib": "libpad"
+ },
+ "0x00120D48": {
+  "name": "scePadRead",
+  "lib": "libpad"
+ },
+ "0x00120EB0": {
+  "name": "scePadGetState",
+  "lib": "libpad"
+ },
+ "0x00120F28": {
+  "name": "scePadStateIntToStr",
+  "lib": "libpad"
+ },
+ "0x00120F60": {
+  "name": "scePadSetReqState",
+  "lib": "libpad"
+ },
+ "0x00120FC8": {
+  "name": "scePadGetReqState",
+  "lib": "libpad"
+ },
+ "0x00121050": {
+  "name": "scePadInfoAct",
+  "lib": "libpad"
+ },
+ "0x00121170": {
+  "name": "scePadInfoComb",
+  "lib": "libpad"
+ },
+ "0x00121290": {
+  "name": "scePadInfoMode",
+  "lib": "libpad"
+ },
+ "0x001213C8": {
+  "name": "scePadSetMainMode",
+  "lib": "libpad"
+ },
+ "0x00121480": {
+  "name": "scePadSetActDirect",
+  "lib": "libpad"
+ },
+ "0x00121540": {
+  "name": "scePadSetActAlign",
+  "lib": "libpad"
+ },
+ "0x00121618": {
+  "name": "scePadGetButtonMask",
+  "lib": "libpad"
+ },
+ "0x001216D0": {
+  "name": "scePadSetButtonInfo",
+  "lib": "libpad"
+ },
+ "0x00121780": {
+  "name": "scePadInfoPressMode",
+  "lib": "libpad"
+ },
+ "0x001217E0": {
+  "name": "scePadEnterPressMode",
+  "lib": "libpad"
+ },
+ "0x00121838": {
+  "name": "scePadExitPressMode",
+  "lib": "libpad"
+ },
+ "0x00121890": {
+  "name": "scePadSetVrefParam",
+  "lib": "libpad"
+ },
+ "0x00121960": {
+  "name": "scePadGetPortMax",
+  "lib": "libpad"
+ },
+ "0x001219C8": {
+  "name": "scePadGetSlotMax",
+  "lib": "libpad"
+ },
+ "0x00121A30": {
+  "name": "scePadGetModVersion",
+  "lib": "libpad"
+ },
+ "0x00121A98": {
+  "name": "scePadSetWarningLevel",
+  "lib": "libpad"
+ },
+ "0x00121B00": {
+  "name": "sceMcInit",
+  "lib": "libmc"
+ },
+ "0x00121CD0": {
+  "name": "sceMcEnd",
+  "lib": "libmc"
+ },
+ "0x00121D20": {
+  "name": "_lmcGetClientPtr",
+  "lib": "libmc"
+ },
+ "0x00121D60": {
+  "name": "sceMcChangeThreadPriority",
+  "lib": "libmc"
+ },
+ "0x00121E20": {
+  "name": "sceMcGetSlotMax",
+  "lib": "libmc"
+ },
+ "0x00121EE8": {
+  "name": "sceMcOpen",
+  "lib": "libmc"
+ },
+ "0x00122010": {
+  "name": "sceMcMkdir",
+  "lib": "libmc"
+ },
+ "0x00122048": {
+  "name": "sceMcClose",
+  "lib": "libmc"
+ },
+ "0x00122108": {
+  "name": "sceMcSeek",
+  "lib": "libmc"
+ },
+ "0x001221E8": {
+  "name": "mceIntrReadFixAlign",
+  "lib": "libmc"
+ },
+ "0x00122280": {
+  "name": "sceMcRead",
+  "lib": "libmc"
+ },
+ "0x00122398": {
+  "name": "sceMcWrite",
+  "lib": "libmc"
+ },
+ "0x00122510": {
+  "name": "sceMcSync",
+  "lib": "libmc"
+ },
+ "0x001225D8": {
+  "name": "mceGetInfoApdx",
+  "lib": "libmc"
+ },
+ "0x00122630": {
+  "name": "sceMcGetInfo",
+  "lib": "libmc"
+ },
+ "0x001227B0": {
+  "name": "sceMcUdCheckNewCard",
+  "lib": "libmc"
+ },
+ "0x00122820": {
+  "name": "sceMcGetDir",
+  "lib": "libmc"
+ },
+ "0x00122970": {
+  "name": "mceStorePwd",
+  "lib": "libmc"
+ },
+ "0x00122A00": {
+  "name": "sceMcChdir",
+  "lib": "libmc"
+ },
+ "0x00122B40": {
+  "name": "sceMcFormat",
+  "lib": "libmc"
+ },
+ "0x00122C10": {
+  "name": "sceMcDelete",
+  "lib": "libmc"
+ },
+ "0x00122D30": {
+  "name": "sceMcFlush",
+  "lib": "libmc"
+ },
+ "0x00122DF0": {
+  "name": "sceMcSetFileInfo",
+  "lib": "libmc"
+ },
+ "0x00122FC0": {
+  "name": "sceMcRename",
+  "lib": "libmc"
+ },
+ "0x00123120": {
+  "name": "sceMcUnformat",
+  "lib": "libmc"
+ },
+ "0x001231F0": {
+  "name": "sceMcGetEntSpace",
+  "lib": "libmc"
+ },
+ "0x00123348": {
+  "name": "atoi",
+  "lib": "libc"
+ },
+ "0x00123390": {
+  "name": "_calloc_r",
+  "lib": "libc"
+ },
+ "0x001234A0": {
+  "name": "quorem",
+  "lib": "libc"
+ },
+ "0x001236D0": {
+  "name": "_dtoa_r",
+  "lib": "libc"
+ },
+ "0x00124948": {
+  "name": "exit",
+  "lib": "libc"
+ },
+ "0x001249F8": {
+  "name": "fflush",
+  "lib": "libc"
+ },
+ "0x00124B10": {
+  "name": "std",
+  "lib": "libc"
+ },
+ "0x00124B70": {
+  "name": "__sfmoreglue",
+  "lib": "libc"
+ },
+ "0x00124BE8": {
+  "name": "__sfp",
+  "lib": "libc"
+ },
+ "0x00124D20": {
+  "name": "__sinit",
+  "lib": "libc"
+ },
+ "0x00124E60": {
+  "name": "fread",
+  "lib": "libc"
+ },
+ "0x00124F80": {
+  "name": "_free_r",
+  "lib": "libc"
+ },
+ "0x00125278": {
+  "name": "_malloc_trim_r",
+  "lib": "libc"
+ },
+ "0x00125448": {
+  "name": "__sfvwrite",
+  "lib": "libc"
+ },
+ "0x00125828": {
+  "name": "_fwalk",
+  "lib": "libc"
+ },
+ "0x001258C0": {
+  "name": "_setlocale_r",
+  "lib": "libc"
+ },
+ "0x00125A08": {
+  "name": "__smakebuf",
+  "lib": "libc"
+ },
+ "0x00125B60": {
+  "name": "__malloc_update_mallinfo",
+  "lib": "libc"
+ },
+ "0x00125BF8": {
+  "name": "_mallinfo_r",
+  "lib": "libc"
+ },
+ "0x00125CE8": {
+  "name": "malloc",
+  "lib": "libc"
+ },
+ "0x00125D40": {
+  "name": "free",
+  "lib": "libc"
+ },
+ "0x00125D88": {
+  "name": "malloc_extend_top",
+  "lib": "libc"
+ },
+ "0x00125FE0": {
+  "name": "_malloc_r",
+  "lib": "libc"
+ },
+ "0x00126708": {
+  "name": "_mallopt_r",
+  "lib": "libc"
+ },
+ "0x001267D8": {
+  "name": "_malloc_stats_r",
+  "lib": "libc"
+ },
+ "0x001268D0": {
+  "name": "_mbtowc_r",
+  "lib": "libc"
+ },
+ "0x00126908": {
+  "name": "memchr",
+  "lib": "libc"
+ },
+ "0x001269E8": {
+  "name": "memcmp",
+  "lib": "libc"
+ },
+ "0x00126A80": {
+  "name": "memcpy",
+  "lib": "libc"
+ },
+ "0x00126B30": {
+  "name": "memmove",
+  "lib": "libc"
+ },
+ "0x00126C38": {
+  "name": "memset",
+  "lib": "libc"
+ },
+ "0x00126CF8": {
+  "name": "__malloc_lock",
+  "lib": "libc"
+ },
+ "0x00126D78": {
+  "name": "__malloc_unlock",
+  "lib": "libc"
+ },
+ "0x00126DC8": {
+  "name": "_Balloc",
+  "lib": "libc"
+ },
+ "0x00126E70": {
+  "name": "_Bfree",
+  "lib": "libc"
+ },
+ "0x00126EA0": {
+  "name": "_multadd",
+  "lib": "libc"
+ },
+ "0x00126FA8": {
+  "name": "_s2b",
+  "lib": "libc"
+ },
+ "0x001270D8": {
+  "name": "_hi0bits",
+  "lib": "libc"
+ },
+ "0x00127158": {
+  "name": "_lo0bits",
+  "lib": "libc"
+ },
+ "0x00127218": {
+  "name": "_i2b",
+  "lib": "libc"
+ },
+ "0x00127250": {
+  "name": "_multiply",
+  "lib": "libc"
+ },
+ "0x00127460": {
+  "name": "_pow5mult",
+  "lib": "libc"
+ },
+ "0x00127560": {
+  "name": "_lshift",
+  "lib": "libc"
+ },
+ "0x001276B8": {
+  "name": "__mcmp",
+  "lib": "libc"
+ },
+ "0x00127720": {
+  "name": "__mdiff",
+  "lib": "libc"
+ },
+ "0x001278B0": {
+  "name": "_ulp",
+  "lib": "libc"
+ },
+ "0x00127980": {
+  "name": "_b2d",
+  "lib": "libc"
+ },
+ "0x00127B18": {
+  "name": "_d2b",
+  "lib": "libc"
+ },
+ "0x00127CA0": {
+  "name": "_ratio",
+  "lib": "libc"
+ },
+ "0x00127D70": {
+  "name": "_mprec_log10",
+  "lib": "libc"
+ },
+ "0x00127DE0": {
+  "name": "mallinfo",
+  "lib": "libc"
+ },
+ "0x00127E58": {
+  "name": "_mstats_r",
+  "lib": "libc"
+ },
+ "0x00127EB0": {
+  "name": "_printf_r",
+  "lib": "libc"
+ },
+ "0x00127F10": {
+  "name": "printf",
+  "lib": "libc"
+ },
+ "0x00127F98": {
+  "name": "rand",
+  "lib": "libc"
+ },
+ "0x00128060": {
+  "name": "_realloc_r",
+  "lib": "libc"
+ },
+ "0x00128600": {
+  "name": "lflush",
+  "lib": "libc"
+ },
+ "0x00128638": {
+  "name": "__srefill",
+  "lib": "libc"
+ },
+ "0x00128810": {
+  "name": "_init_signal_r",
+  "lib": "libc"
+ },
+ "0x00128880": {
+  "name": "_signal_r",
+  "lib": "libc"
+ },
+ "0x00128900": {
+  "name": "_raise_r",
+  "lib": "libc"
+ },
+ "0x001289D8": {
+  "name": "__sigtramp_r",
+  "lib": "libc"
+ },
+ "0x00128B70": {
+  "name": "_sprintf_r",
+  "lib": "libc"
+ },
+ "0x00128C90": {
+  "name": "sscanf",
+  "lib": "libc"
+ },
+ "0x00128D38": {
+  "name": "__sread",
+  "lib": "libc"
+ },
+ "0x00128DA0": {
+  "name": "__swrite",
+  "lib": "libc"
+ },
+ "0x00128E20": {
+  "name": "__sseek",
+  "lib": "libc"
+ },
+ "0x00128EA8": {
+  "name": "strcasecmp",
+  "lib": "libc"
+ },
+ "0x00128F80": {
+  "name": "strcat",
+  "lib": "libc"
+ },
+ "0x001290B0": {
+  "name": "strcmp",
+  "lib": "libc"
+ },
+ "0x001291F8": {
+  "name": "strcpy",
+  "lib": "libc"
+ },
+ "0x00129310": {
+  "name": "strlen",
+  "lib": "libc"
+ },
+ "0x00129448": {
+  "name": "strncasecmp",
+  "lib": "libc"
+ },
+ "0x00129520": {
+  "name": "strncmp",
+  "lib": "libc"
+ },
+ "0x001296D8": {
+  "name": "strncpy",
+  "lib": "libc"
+ },
+ "0x00129898": {
+  "name": "strstr",
+  "lib": "libc"
+ },
+ "0x00129920": {
+  "name": "_strtod_r",
+  "lib": "libc"
+ },
+ "0x0012A860": {
+  "name": "strtodf",
+  "lib": "libc"
+ },
+ "0x0012A888": {
+  "name": "_strtol_r",
+  "lib": "libc"
+ },
+ "0x0012AAF0": {
+  "name": "_strtoul_r",
+  "lib": "libc"
+ },
+ "0x0012AD70": {
+  "name": "__submore",
+  "lib": "libc"
+ },
+ "0x0012AE58": {
+  "name": "ungetc",
+  "lib": "libc"
+ },
+ "0x0012AFE0": {
+  "name": "__sprint",
+  "lib": "libc"
+ },
+ "0x0012B028": {
+  "name": "__sbprintf",
+  "lib": "libc"
+ },
+ "0x0012B158": {
+  "name": "_vfiprintf_r",
+  "lib": "libc"
+ },
+ "0x0012BD50": {
+  "name": "__sprint",
+  "lib": "libc"
+ },
+ "0x0012BD98": {
+  "name": "__sbprintf",
+  "lib": "libc"
+ },
+ "0x0012BEC8": {
+  "name": "_vfprintf_r",
+  "lib": "libc"
+ },
+ "0x0012D538": {
+  "name": "cvt",
+  "lib": "libc"
+ },
+ "0x0012D6F8": {
+  "name": "exponent",
+  "lib": "libc"
+ },
+ "0x0012D7D8": {
+  "name": "__svfscanf",
+  "lib": "libc"
+ },
+ "0x0012E468": {
+  "name": "__sccl",
+  "lib": "libc"
+ },
+ "0x0012E568": {
+  "name": "vsprintf",
+  "lib": "libc"
+ },
+ "0x0012E5C0": {
+  "name": "vsprintf_r",
+  "lib": "libc"
+ },
+ "0x0012E678": {
+  "name": "__swsetup",
+  "lib": "libc"
+ },
+ "0x0012E788": {
+  "name": "__muldi3",
+  "lib": "libgcc"
+ },
+ "0x0012E800": {
+  "name": "__divdi3",
+  "lib": "libgcc"
+ },
+ "0x0012EE98": {
+  "name": "__moddi3",
+  "lib": "libgcc"
+ },
+ "0x0012F528": {
+  "name": "__udivdi3",
+  "lib": "libgcc"
+ },
+ "0x0012FAA8": {
+  "name": "__umoddi3",
+  "lib": "libgcc"
+ },
+ "0x00130010": {
+  "name": "__floatdidf",
+  "lib": "libgcc"
+ },
+ "0x001300B8": {
+  "name": "__floatdisf",
+  "lib": "libgcc"
+ },
+ "0x001301A0": {
+  "name": "__fixunsdfdi",
+  "lib": "libgcc"
+ },
+ "0x001302B8": {
+  "name": "__fixdfdi",
+  "lib": "libgcc"
+ },
+ "0x00130330": {
+  "name": "__fixunssfdi",
+  "lib": "libgcc"
+ },
+ "0x00130458": {
+  "name": "__pack_f",
+  "lib": "libgcc"
+ },
+ "0x00130510": {
+  "name": "__unpack_f",
+  "lib": "libgcc"
+ },
+ "0x00130570": {
+  "name": "__make_fp",
+  "lib": "libgcc"
+ },
+ "0x001305A0": {
+  "name": "fptodp",
+  "lib": "libgcc"
+ },
+ "0x001305E0": {
+  "name": "__pack_d",
+  "lib": "libgcc"
+ },
+ "0x001306B8": {
+  "name": "__unpack_d",
+  "lib": "libgcc"
+ },
+ "0x00130778": {
+  "name": "_fpadd_parts",
+  "lib": "libgcc"
+ },
+ "0x001309D8": {
+  "name": "dpadd",
+  "lib": "libgcc"
+ },
+ "0x00130A30": {
+  "name": "dpsub",
+  "lib": "libgcc"
+ },
+ "0x00130A98": {
+  "name": "dpmul",
+  "lib": "libgcc"
+ },
+ "0x00130D20": {
+  "name": "dpdiv",
+  "lib": "libgcc"
+ },
+ "0x00130E60": {
+  "name": "__fpcmp_parts_d",
+  "lib": "libgcc"
+ },
+ "0x00130F80": {
+  "name": "dpcmp",
+  "lib": "libgcc"
+ },
+ "0x00130FD0": {
+  "name": "litodp",
+  "lib": "libgcc"
+ },
+ "0x00131088": {
+  "name": "dptoli",
+  "lib": "libgcc"
+ },
+ "0x00131128": {
+  "name": "__make_dp",
+  "lib": "libgcc"
+ },
+ "0x00131158": {
+  "name": "dptofp",
+  "lib": "libgcc"
+ },
+ "0x001311B0": {
+  "name": "dptoul",
+  "lib": "libgcc"
+ },
+ "0x0015DB40": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00168070": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00172E10": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001808A0": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001845A0": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00186340": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001864C0": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001866D0": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00186720": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x00186C60": {
+  "name": "__dt__Q23std9exceptionFv",
+  "lib": "mslgcc_ps2"
+ },
+ "0x001885C0": {
+  "name": "getLog2",
+  "lib": "libhip"
+ }
+}

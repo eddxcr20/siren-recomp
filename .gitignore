@@ -1,0 +1,7 @@
+isos/
+work/
+out/
+reference/
+logs/
+__pycache__/
+status/

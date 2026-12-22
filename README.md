@@ -1,0 +1,145 @@
+# Siren Recomp
+
+A native Linux port of **Forbidden Siren** (PS2, 2003) by static recompilation:
+the game's Emotion Engine executable is translated to C and runs on a runtime
+that replaces the rest of the console (GS on Vulkan, VU1, VIF/DMA, IPU, SPU2
+and IOP, CD-ROM, pad and memory card). The repository also holds the undub
+tools the project started from.
+
+No game data is included. You need your own copy of the game.
+
+## Status
+
+The PAL Spain release (SCES-52330) boots, plays its FMVs with sound, takes a
+controller, saves to the memory card, and scenario 01 can be played from
+start to end. It is not finished: expect graphical glitches, and use your own
+judgement before trusting it with a long playthrough.
+
+Roadmap:
+
+- [x] **F0 Feasibility**: reference tools, recompiler coverage of the
+  executable, census of the hardware the game uses.
+- [x] **F1 Boot without graphics**: recompiled code on a high-level kernel
+  reaches the title screen.
+- [x] **F2 Image**: the emulated GS draws the title and the menus.
+- [x] **F3 VU1**: the game's VU1 microprogram is interpreted, then recompiled
+  to native code.
+- [x] **F4 FMV, audio, input and memory card**.
+- [ ] **F5 Playable**
+  - [x] Scenario 01 playable from start to end
+  - [ ] A full playthrough, with a list of known issues
+- [ ] **Launcher and controls**
+  - [ ] A launcher to change the graphics settings before starting
+  - [ ] Keyboard and mouse play
+  - [ ] Keyboard and controller rebinding from the launcher
+- [ ] **F6 Japanese voices with subtitles** (the original goal)
+  - [ ] Japanese audio in FMVs, in-engine scenes and sight-jacking
+  - [ ] Spanish subtitles timed to the Japanese audio
+  - [ ] 60 Hz and widescreen options
+- [ ] **F7 Distribution**: one tool that checks your ISOs and builds the port.
+- [ ] **Native renderer** (optional): draw the geometry and the UI natively
+  in Vulkan instead of through the emulated GS.
+
+## Requirements
+
+- Linux on x86-64
+- A GPU with Vulkan 1.3
+- CMake 3.20 or newer, a C23 compiler (GCC 14+ or Clang 18+) and a C++17 one
+- Vulkan headers and loader, `glslc` (shaderc), SDL3 and `pkg-config`
+- Python 3.10 or newer
+- Your ISO of Forbidden Siren, PAL Spain (SCES-52330). Other releases are not
+  supported yet: `config/` describes that one executable.
+- Optional: PCSX2 (`pcsx2-qt`) for the comparison tools in `tools/pcsx2ref`
+
+## Building
+
+Everything generated from your copy of the game goes under `work/`, which is
+ignored by git. Never publish it: it is derived from the game's code.
+
+```sh
+# 1. Take the EE executable out of your ISO
+mkdir -p work
+bsdtar -xOf "/path/to/Forbidden Siren (Spain).iso" SCES_523.30 > work/SCES_523.30
+
+# 2. Recompile the EE code
+cd tools
+python3 -m ps2recomp ../work/SCES_523.30 -o ../work/generated \
+    --game ../config/SCES_523.30.json \
+    --symbols ../config/SCES_523.30.sdk_symbols.json \
+    --symbols ../config/SCES_523.30.manual_symbols.json \
+    --overrides ../config/SCES_523.30.overrides.json
+
+# 3. Recompile the VU1 microprogram
+python3 -m vumicro recomp ../work/SCES_523.30 --at 0x226400 \
+    -o ../work/generated/ps2_vu1_siren_a.c --name siren_vu1_a \
+    --entry 0x10 --entry 0x30 --entry 0x548 --entry 0x5C8
+cd ..
+
+# 4. Build the runtime and the game
+cmake -S runtime -B work/runtime-build
+cmake --build work/runtime-build -j
+```
+
+## Running
+
+```sh
+cd work/runtime-build
+./siren --data ../generated --disc "/path/to/Forbidden Siren (Spain).iso"
+```
+
+- Controllers are read through SDL3 and can be plugged in while it runs.
+- **F4** opens the settings menu, which also has the keyboard and controller
+  bindings. **F11** or **Alt+Enter** toggles full screen; **Esc** quits.
+- The memory card is a file in `saves/` under the working directory; set
+  `PS2_SAVE_DIR` to keep it elsewhere.
+- For bug reports, **F8** writes a full machine snapshot to `out/snap_NNN/`
+  and **F7** logs every draw of the next frame.
+
+## Tests
+
+```sh
+# Recompilers, format readers and reference tools
+cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
+
+# Runtime self-tests (from work/runtime-build)
+./siren --gs-test
+./siren --vu-test
+./siren --vif-test
+./siren --vk-test
+./siren --data ../generated --disc "/path/to/the.iso" --hle-test
+```
+
+## Layout
+
+- `config/`: what the recompiler needs to know about SCES_523.30 (code
+  ranges, function names, functions replaced by the runtime).
+- `tools/ps2recomp/`: the EE (R5900) recompiler, ELF to C.
+- `tools/vumicro/`: VU1 microcode disassembler, hazard checker and recompiler.
+- `tools/pcsx2ref/`: runs PCSX2 as a reference (traces, savestates, RAM and
+  frame comparisons over PINE).
+- `tools/*.py`: readers for the game's formats (SIREN.TBL, SLDI, PSS, ADPCM)
+  and the undub tools.
+- `runtime/`: the console runtime. The IOP runs on ps2xIOP.
+
+## Undub tools
+
+Before the port, the project built an undub: the PAL Spain release with the
+Japanese voices, keeping the Spanish text. It needs both ISOs. The entry points
+are `tools/siren.py` (lists and extracts the files indexed by SIREN.TBL),
+`tools/build.py` and `tools/verify.py`; each takes `--help`.
+
+## Credits and license
+
+Licensed under the GNU General Public License v3 (see `LICENSE`).
+
+- The runtime and the EE recompiler are derived from the
+  [Ace Combat 5 static recompilation](https://github.com/sal063/Ace-Combat-5-Static-recompilation)
+  by sal063, under the Apache License 2.0. See `runtime/NOTICE` and
+  `tools/ps2recomp/NOTICE` for what changed.
+- IOP emulation is ps2xIOP from [PS2Recomp](https://github.com/ran-j/PS2Recomp)
+  by ran-j, GPL v3 (`runtime/third_party/ps2xIOP/NOTICE`).
+- Dear ImGui by Omar Cornut, MIT License.
+
+This project is not affiliated with or endorsed by Sony Interactive
+Entertainment. Forbidden Siren and SIREN are trademarks of their respective
+owners.

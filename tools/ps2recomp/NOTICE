@@ -1,0 +1,16 @@
+ps2recomp: PS2 Emotion Engine (R5900) static recompiler, ELF to C.
+
+Derived from tools/ps2recomp of the Ace Combat 5 static recompilation by
+sal063 (https://github.com/sal063/Ace-Combat-5-Static-recompilation,
+commit 625ac19), licensed under the Apache License 2.0 (see LICENSE in this
+directory).
+
+The files below were changed or added for the Forbidden Siren port; a diff
+against the upstream commit named above shows every change.
+
+Modified files: __main__.py (--game option),
+analysis.py (explicit text ranges, prologue seeding of uncovered gaps,
+jump-table recognition), emit.py and r5900.py.
+Added files: game.py, sdksyms.py, switches.py, tests/.
+Not copied: sigmatch.py (signature matching against the proprietary SDK
+libraries).
