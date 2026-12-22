@@ -34,7 +34,7 @@ Roadmap:
   - [ ] GPU (Vulkan) or CPU (software) rendering, chosen in the launcher
 - [ ] **F6 Japanese voices with subtitles** (the original goal)
   - [x] Japanese audio in FMVs, in-engine scenes and sight-jacking
-  - [ ] Spanish subtitles timed to the Japanese audio
+  - [x] Spanish subtitles timed to the Japanese audio
   - [ ] 60 Hz and widescreen options
   - [ ] A full playthrough with Japanese voices and subtitles, with a list
     of known issues
@@ -109,6 +109,42 @@ cd ../work/runtime-build
 `overlay.py check` compares the overlaid disc with the files `build.py`
 writes, and `overlay.py extract` writes one file of it.
 
+### Spanish subtitles
+
+Neither release has dialogue subtitles. The port can draw them over the
+Japanese voices: the text is transcribed from the Spanish dub and each line
+is timed to the Japanese speech. The lines the Spanish release left in
+Japanese (most generic shibito voices) have no subtitles yet.
+
+The text is made from your copy of the game, on your machine, and stays under
+`work/`. Making it needs both discs extracted, ffmpeg, Docker with an NVIDIA
+GPU, the `ghcr.io/ggml-org/whisper.cpp:main-cuda` image and, in one folder,
+the whisper.cpp models `ggml-large-v3-turbo.bin` and `ggml-silero-v5.1.2.bin`.
+The containers run without network access.
+
+```sh
+cd tools
+python3 siren.py extract "/path/to/Forbidden Siren (Spain).iso" "*" ../work/es
+python3 siren.py extract "/path/to/Siren (Japan).iso" "*" ../work/jp
+python3 voices.py inventory
+python3 voices.py extract
+python3 voices.py extract --japanese --root ../work/jp -o ../work/subs/audio_jp --kinds demo,movie
+python3 voices.py transcribe --models /path/to/models
+python3 voices.py segments --models /path/to/models --audio ../work/subs/audio_es
+python3 voices.py segments --models /path/to/models --audio ../work/subs/audio_jp
+python3 subtitles.py chunks
+python3 voices.py transcribe --models /path/to/models --audio ../work/subs/audio_es_chunks
+python3 subtitles.py build
+cd ../work/runtime-build
+./siren --data ../generated --disc "/path/to/Forbidden Siren (Spain).iso" \
+    --undub ../undub.ovl --jp-disc "/path/to/Siren (Japan).iso" --subs ../subs/es.tsv
+```
+
+The transcription takes about half an hour on an RTX 4060. `subtitles.py
+build` writes `es.tsv` for the port and `es.json` to review, with the
+Japanese speech that got no Spanish line. Whisper makes mistakes, proper
+names above all.
+
 ### In game
 
 - Controllers are read through SDL3 and can be plugged in while it runs.
@@ -130,6 +166,7 @@ cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
 ./siren --vu-test
 ./siren --vif-test
 ./siren --vk-test
+./siren --subs-test
 ./siren --data ../generated --disc "/path/to/the.iso" --hle-test
 ```
 
@@ -141,8 +178,8 @@ cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
 - `tools/vumicro/`: VU1 microcode disassembler, hazard checker and recompiler.
 - `tools/pcsx2ref/`: runs PCSX2 as a reference (traces, savestates, RAM and
   frame comparisons over PINE).
-- `tools/*.py`: readers for the game's formats (SIREN.TBL, SLDI, PSS, ADPCM)
-  and the undub tools.
+- `tools/*.py`: readers for the game's formats (SIREN.TBL, SLDI, PSS, ADPCM),
+  the undub tools, and the subtitle tools (`voices.py`, `subtitles.py`).
 - `runtime/`: the console runtime. The IOP runs on ps2xIOP.
 
 ## Undub tools
