@@ -11,6 +11,10 @@ Hecho a partir de la versión PAL España (SCES-52330), la única soportada: es
 un proyecto para quienes juegan en español. No incluye datos del juego:
 necesitas tu propia copia.
 
+**[Descargar la beta](https://github.com/eddxcr20/siren-recomp/releases)**: un
+AppImage que prepara el juego desde tu ISO, sin compilar ni instalar nada (ver
+[AppImage](#appimage)).
+
 ## Estado
 
 La versión PAL España (SCES-52330) arranca, reproduce sus películas con
@@ -47,17 +51,20 @@ Hoja de ruta:
   - [ ] Opciones de 60 Hz y pantalla ancha
   - [ ] Una partida completa con voces japonesas y subtítulos, con una lista
     de problemas conocidos
-- [ ] **F7 Distribución**
+- [x] **F7 Distribución**
   - [x] Un solo comando que revisa tus ISOs y compila el port
   - [x] El lanzador prepara el juego desde tu ISO: el juego es una biblioteca
     aparte que se genera en tu equipo
   - [x] Un AppImage que no pide instalar nada, desde glibc 2.28 (Debian 10,
     Ubuntu 20.04)
-  - [ ] Publicar la descarga
+  - [x] Publicar la descarga
 - [ ] **Renderizador nativo** (opcional): dibujar la geometría y la interfaz
   directamente en Vulkan en vez de pasar por el GS emulado.
 
 ## Requisitos
+
+Para compilar desde el código; el AppImage solo pide lo que dice
+[su sección](#appimage).
 
 - Linux en x86-64
 - Una GPU con Vulkan 1.3, o lavapipe de Mesa para dibujar con la CPU
@@ -245,7 +252,8 @@ toma cercana (`c`), que es la que se corrige.
 
 ## AppImage
 
-El AppImage es el lanzador con todo lo que necesita para preparar el juego:
+Se descarga de [Releases](https://github.com/eddxcr20/siren-recomp/releases).
+Es el lanzador con todo lo que necesita para preparar el juego:
 Zig (su compilador de C), Python, SDL3, el cargador de Vulkan y lavapipe para
 dibujar con la CPU. No trae nada del juego. Se abre, se elige la ISO en
 **Archivos del juego**, se pulsa **Preparar juego** y, al terminar, **Jugar**;
