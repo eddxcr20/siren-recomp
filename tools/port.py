@@ -23,7 +23,15 @@ CONFIG = ROOT / "config"
 WORK = ROOT / "work"
 VU1_FILE = "ps2_vu1_siren_a.c"
 VU1_ENTRIES = ("0x10", "0x30", "0x548", "0x5C8")
-MUSTTAIL = "void g(void){} void f(void){ [[gnu::musttail]] return g(); } int main(void){ f(); return 0; }\n"
+MUSTTAIL = """#ifdef __clang__
+#define TAIL __attribute__((musttail))
+#else
+#define TAIL [[gnu::musttail]]
+#endif
+void g(void){}
+void f(void){ TAIL return g(); }
+int main(void){ f(); return 0; }
+"""
 JOB_KB = 1 << 20
 PACKAGES = {
     "pacman": "sudo pacman -Syu --needed base-devel cmake ninja pkgconf shaderc sdl3 vulkan-headers vulkan-icd-loader",
@@ -102,7 +110,7 @@ def has_musttail(cc: str) -> bool:
 def compiler_pairs() -> list[tuple[str, str]]:
     pairs = [("cc", "c++"), ("gcc", "g++"), ("clang", "clang++")]
     pairs += [(f"gcc-{v}", f"g++-{v}") for v in range(20, 14, -1)]
-    pairs += [(f"clang-{v}", f"clang++-{v}") for v in range(25, 17, -1)]
+    pairs += [(f"clang-{v}", f"clang++-{v}") for v in range(25, 18, -1)]
     if os.environ.get("CC"):
         pairs = [(os.environ["CC"], os.environ.get("CXX", "c++"))]
     return pairs
@@ -130,7 +138,7 @@ def check_requirements() -> tuple[str, str]:
                     if not has_library(name)]
     compilers = find_compilers()
     if compilers is None:
-        missing.append("un compilador de C y C++ con musttail (GCC 15+ o Clang 18+)")
+        missing.append("un compilador de C y C++ con musttail (GCC 15+ o Clang 19+)")
     if missing:
         hint = next((cmd for tool, cmd in PACKAGES.items() if shutil.which(tool)), None)
         raise PortError("Falta instalar: " + ", ".join(missing) + (f"\n\n  {hint}" if hint else ""))

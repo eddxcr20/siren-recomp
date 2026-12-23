@@ -124,7 +124,6 @@ if(GENERATED_SOURCES)
   target_include_directories(siren PRIVATE "${PS2_GENERATED_DIR}")
   target_link_libraries(siren PRIVATE ps2runtime)
   target_compile_options(siren PRIVATE ${PS2_WARNINGS})
-  target_link_options(siren PRIVATE -static-libstdc++ -static-libgcc)
   add_dependencies(siren shaders)
 else()
   message(STATUS "No generated sources in ${PS2_GENERATED_DIR}: building the "
@@ -139,11 +138,16 @@ endif()
 include(CheckCSourceCompiles)
 set(CMAKE_REQUIRED_FLAGS "-std=c23")
 check_c_source_compiles("
+#ifdef __clang__
+#define TAIL __attribute__((musttail))
+#else
+#define TAIL [[gnu::musttail]]
+#endif
 void g(void){}
-void f(void){ [[gnu::musttail]] return g(); }
+void f(void){ TAIL return g(); }
 int main(void){ f(); return 0; }" HAVE_MUSTTAIL)
 if(NOT HAVE_MUSTTAIL)
   message(WARNING
     "This compiler has no musttail attribute. Cross-function guest loops will "
-    "consume stack. GCC 15+ or Clang 13+ is required for a correct build.")
+    "consume stack. GCC 15+ or Clang 19+ is required for a correct build.")
 endif()

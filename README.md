@@ -54,7 +54,7 @@ Hoja de ruta:
 - Una GPU con Vulkan 1.3, o lavapipe de Mesa para dibujar con la CPU
   (`vulkan-swrast` en Arch, `mesa-vulkan-drivers` en Debian y Ubuntu)
 - CMake 3.20 o más nuevo, un compilador de C23 con `musttail` (GCC 15+ o
-  Clang 18+) y uno de C++20; Ninja es opcional
+  Clang 19+) y uno de C++20; Ninja es opcional
 - Cabeceras y cargador de Vulkan, `glslc` (shaderc), SDL3 y `pkg-config`
 - Python 3.11 o más nuevo
 - Tu ISO de Forbidden Siren, PAL España (SCES-52330). `config/` describe ese
@@ -81,8 +81,9 @@ Si también tienes el disco japonés, agrégalo para jugar con sus voces:
 `compilar.sh` revisa que tengas lo necesario (si falta algo, dice qué
 instalar), comprueba tus discos por hash, saca el ejecutable del juego, lo
 traduce a C junto con el microprograma VU1, compila el port y, con el disco
-japonés, prepara las voces. La primera vez son unos minutos; al repetirlo,
-por ejemplo tras un `git pull`, solo rehace lo que cambió. Las ISOs solo se
+japonés, prepara las voces. La primera vez tarda entre 3 y 10 minutos
+según el procesador; al repetirlo, por ejemplo tras un `git pull`, solo rehace
+lo que cambió. Las ISOs solo se
 leen, no se copian ni se modifican: déjalas donde están.
 
 Todo lo que se genera a partir de tu copia del juego va en `work/`, que git
