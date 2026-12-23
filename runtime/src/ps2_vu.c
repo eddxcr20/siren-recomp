@@ -1128,15 +1128,26 @@ static int vif_unpack_is_fill(const ps2_vif *v) {
     return (v->unpack_written % wl) >= cl;
 }
 
+static int vif_bench_slow;
+
 static u32 vif_unpack_dest(const ps2_vif *v) {
     u32 n = v->unpack_written, cl = v->unpack_cl, wl = v->unpack_wl;
+    if (cl == wl && !vif_bench_slow) return v->unpack_base + n;
     if (cl >= wl) return v->unpack_base + cl * (n / wl) + (n % wl);
     return v->unpack_base + n;
 }
 
 static void vif_unpack_emit(ps2_vif *v, ps2_vu *vu, const u32 *data, int have) {
     u32 addr = (vif_unpack_dest(v) * 16u) & (vu->mem_size - 16u);
-    u32 cycle = v->unpack_written % (v->unpack_wl ? v->unpack_wl : 1u);
+    u32 cycle;
+    if (have == 4 && !v->unpack_m && (!v->mode || v->unpack_vl == 3u) && !vif_bench_slow) {
+        memcpy(vu->mem + addr, data, 16);
+        v->unpack_written++;
+        if (v->unpack_num) v->unpack_num--;
+        if (v->num) v->num--;
+        return;
+    }
+    cycle = v->unpack_written % (v->unpack_wl ? v->unpack_wl : 1u);
     u32 row_sel = cycle < 3u ? cycle : 3u;
     int i;
     for (i = 0; i < 4; i++) {
@@ -1511,6 +1522,121 @@ static void vif_quadword(ps2_vif *v, const u32 *words) {
     }
 }
 
+static int vif_unpack_bulk_ok(const ps2_vif *v) {
+    if (v->nbits || v->elem_n || v->unpack_m || v->mode || vif_bench_slow
+        || v->unpack_cl != v->unpack_wl)
+        return 0;
+    switch (v->unpack_vn * 4u + v->unpack_vl) {
+    case 0: case 8: case 12: case 5: case 13: case 14: return 1;
+    default: return 0;
+    }
+}
+
+static u32 vif_unpack_bulk(ps2_vif *v, ps2_vu *vu, const u8 *src, u32 avail) {
+    const u32 vn = v->unpack_vn, vl = v->unpack_vl, usn = v->unpack_usn;
+    const u32 wpe = vl == 0u ? vn + 1u : vl == 1u ? (vn + 1u) / 2u : 1u;
+    const u32 wrap = vu->mem_size - 16u;
+    u32 n, used = 0;
+    n = vn == 2u ? (avail > 3u ? (avail - 1u) / 3u : 0u) : avail / wpe;
+    if (n > v->unpack_num) n = v->unpack_num;
+    for (u32 j = 0; j < n; j++, used += wpe) {
+        const u8 *s = src + (size_t)used * 4u;
+        u32 out[4], w0, w1;
+        switch (vn * 4u + vl) {
+        case 0:
+            memcpy(out, s, 4);
+            out[1] = out[2] = out[3] = out[0];
+            break;
+        case 8:
+            memcpy(out, s, 12);
+            memcpy(&w0, s + 12, 4);
+            out[3] = vif_v3_zero_w(v) ? 0u : w0;
+            break;
+        case 12:
+            memcpy(out, s, 16);
+            break;
+        case 5:
+            memcpy(&w0, s, 4);
+            out[0] = usn ? (w0 & 0xFFFFu) : (u32)(s32)(s16)(u16)w0;
+            out[1] = usn ? (w0 >> 16) : (u32)(s32)(s16)(u16)(w0 >> 16);
+            out[2] = out[0];
+            out[3] = out[1];
+            break;
+        case 13:
+            memcpy(&w0, s, 4);
+            memcpy(&w1, s + 4, 4);
+            out[0] = usn ? (w0 & 0xFFFFu) : (u32)(s32)(s16)(u16)w0;
+            out[1] = usn ? (w0 >> 16) : (u32)(s32)(s16)(u16)(w0 >> 16);
+            out[2] = usn ? (w1 & 0xFFFFu) : (u32)(s32)(s16)(u16)w1;
+            out[3] = usn ? (w1 >> 16) : (u32)(s32)(s16)(u16)(w1 >> 16);
+            break;
+        default:
+            memcpy(&w0, s, 4);
+            for (u32 c = 0; c < 4u; c++) {
+                const u32 b = (w0 >> (c * 8u)) & 0xFFu;
+                out[c] = usn ? b : (u32)(s32)(s8)(u8)b;
+            }
+            break;
+        }
+        memcpy(vu->mem + (((v->unpack_base + v->unpack_written) * 16u) & wrap), out, 16);
+        v->unpack_written++;
+        v->unpack_num--;
+        if (v->num) v->num--;
+        v->unpack_index++;
+    }
+    v->wait -= used;
+    return used;
+}
+
+static u32 vif_stream_qwords(ps2_vif *v, const u8 *src, u32 qi, u32 qwc) {
+    u32 lane = 0;
+    v->word_lane = 0;
+    while (lane < 4u) {
+        if (v->wait && v->cmd >= 0x60u && !v->err_stall) {
+            ps2_vu *vu = v->is_vif1 ? &vu1 : &ps2_cpu.vu0;
+            u32 words[4], avail, n, k;
+            if (vif_unpack_bulk_ok(v)) {
+                u32 used;
+                avail = (qwc - qi) * 4u - lane;
+                if (avail > v->wait) avail = v->wait;
+                PS2_PHASE_BEGIN(PS2_PH_UNPACK);
+                used = vif_unpack_bulk(v, vu, src + (size_t)qi * 16u + lane * 4u, avail);
+                if (used && !v->wait)
+                    while (v->unpack_num && vif_unpack_is_fill(v)) vif_unpack_fill(v, vu);
+                PS2_PHASE_END(PS2_PH_UNPACK);
+                if (used) {
+                    vu_stat_unpack += used;
+                    qi += (lane + used) / 4u;
+                    lane = (lane + used) & 3u;
+                    v->word_lane = lane;
+                    if (qi >= qwc) return qwc;
+                    continue;
+                }
+            }
+            memcpy(words, src + (size_t)qi * 16u, 16);
+            avail = 4u - lane;
+            n = v->wait < avail ? v->wait : avail;
+            PS2_PHASE_BEGIN(PS2_PH_UNPACK);
+            for (k = 0; k < n; k++) {
+                v->wait--;
+                vif_unpack_stream(v, vu, words[lane + k]);
+            }
+            PS2_PHASE_END(PS2_PH_UNPACK);
+            vu_stat_unpack += n;
+            lane += n;
+            v->word_lane = lane & 3u;
+            continue;
+        }
+        {
+            u32 w;
+            memcpy(&w, src + (size_t)qi * 16u + lane * 4u, 4);
+            vif_word(v, w);
+        }
+        lane++;
+    }
+    return qi + 1u;
+}
+
 void ps2_vif_fifo(int which, const ps2_reg128 *q) {
     ps2_vif *v = &vif[which & 1];
     PS2_PHASE_BEGIN(PS2_PH_VIF);
@@ -1536,10 +1662,14 @@ void ps2_vif_transfer(int which, const ps2_reg128 *q, u32 qwc) {
             i += n;
             continue;
         }
-        u32 words[4];
-        memcpy(words, src + (size_t)i * 16u, sizeof(words));
-        vif_quadword(v, words);
-        i++;
+        if (ps2_diag_armed || g_cap_shallow || g_cap_deep) {
+            u32 words[4];
+            memcpy(words, src + (size_t)i * 16u, sizeof(words));
+            vif_quadword(v, words);
+            i++;
+            continue;
+        }
+        i = vif_stream_qwords(v, src, i, qwc);
     }
     PS2_PHASE_END(PS2_PH_VIF);
 }
@@ -2049,6 +2179,53 @@ static void vif_test_cycle(u32 cl, u32 wl) {
     ps2_vif_write(1, (0x01u << 24) | ((wl & 0xFFu) << 8) | (cl & 0xFFu));
 }
 
+int ps2_vif_bench(void) {
+    static const struct { u32 cmd; const char *name; u32 words; } fm[] = {
+        { 0x68, "V3-32", 3 }, { 0x6C, "V4-32", 4 }, { 0x65, "V2-16", 1 }, { 0x6E, "V4-8", 1 },
+    };
+    u32 seed = 0xBADC0DEu;
+    if (!vu1.mem) { ps2_log("vif bench: VU1 not initialised"); return 1; }
+    vif[1].mode = 0;
+    vif[1].mask = 0;
+    vif_test_cycle(4, 4);
+    ps2_log("---- VIF bench: best of 7, nanoseconds per element (unpacks of 39) ----");
+    for (u32 f = 0; f < sizeof fm / sizeof fm[0]; f++) {
+        enum { RUNS = 2000, NUM = 39 };
+        const u32 nwords = NUM * fm[f].words;
+        u32 payload[NUM * 4];
+        double best[2] = { 1e9, 1e9 };
+        for (u32 k = 0; k < nwords; k++) {
+            seed = seed * 1664525u + 1013904223u;
+            payload[k] = seed;
+        }
+        for (int rep = 0; rep < 7; rep++)
+            for (int way = 0; way < 2; way++) {
+                struct timespec a, b;
+                double dt;
+                vif_bench_slow = way == 0;
+                vif[1].wait = 0;
+                vif[1].accn = 0;
+                vif[1].word_lane = 3;
+                clock_gettime(CLOCK_MONOTONIC, &a);
+                for (u32 r = 0; r < RUNS; r++) {
+                    u32 q[NUM * 4 + 8];
+                    u32 n = 0;
+                    q[n++] = (fm[f].cmd << 24) | ((u32)NUM << 16) | ((r * 7u) & 0x3FFu);
+                    for (u32 k = 0; k < nwords; k++) q[n++] = payload[k];
+                    while (n & 3u) q[n++] = 0;
+                    ps2_vif_transfer(1, (const ps2_reg128 *)(const void *)q, n / 4u);
+                }
+                clock_gettime(CLOCK_MONOTONIC, &b);
+                dt = (double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) * 1e-9;
+                if (dt < best[way]) best[way] = dt;
+            }
+        vif_bench_slow = 0;
+        ps2_log("unpack %-6s generic %.2f, plain %.2f  (%.1fx)", fm[f].name,
+                best[0] * 1e9 / (RUNS * NUM), best[1] * 1e9 / (RUNS * NUM), best[0] / best[1]);
+    }
+    return 0;
+}
+
 int ps2_vif_selftest(void) {
     u32 saved_mask = vif[1].mask, saved_mode = vif[1].mode;
     u32 saved_row[4], saved_col[4];
@@ -2265,6 +2442,101 @@ int ps2_vif_selftest(void) {
         ps2_vif_write(1,0x07001234);
         vif_test_expect("V3-32 next-code lookahead",0,1,2,3,0x07001234);
         if (vif[1].mark!=0x1234) { vif_test_fail++; ps2_log("FAIL V3 swallowed MARK"); }
+    }
+    {
+        static const u32 cmds[] = { 0x60, 0x6C, 0x68, 0x65, 0x6D, 0x6E, 0x64, 0x69, 0x6A, 0x61 };
+        enum { WORDS = 16384 };
+        u32 *stream = (u32 *)malloc(WORDS * 4u);
+        u8 *mem_slow = (u8 *)malloc(vu1.mem_size);
+        u64 *trail = (u64 *)malloc(WORDS * sizeof(u64));
+        ps2_vif start, after_slow;
+        memset(&after_slow, 0, sizeof after_slow);
+        u32 seed = 0x5EED1234u, bad = 0;
+        if (stream && mem_slow && trail) {
+            vif[1].mode = 0;
+            vif[1].mask = 0;
+            vif[1].wait = 0;
+            vif[1].accn = 0;
+            vif[1].word_lane = 0;
+            vif[1].cmd = 0;
+            vif_test_cycle(4, 4);
+            for (u32 trial = 0; trial < 40; trial++) {
+                u32 nw = 0, qwc, at, gcl = 4, gwl = 4;
+                vif[1].err_stall = 0;
+                while (nw < WORDS - 1200u) {
+                    u32 cmd, num, imm, bits, dw, read;
+                    seed = seed * 1664525u + 1013904223u;
+                    if ((seed >> 28) == 0) {
+                        gcl = 1u + (seed >> 8) % 6u;
+                        gwl = (seed >> 16) % 3u ? gcl : 1u + (seed >> 20) % 6u;
+                        stream[nw++] = (0x01u << 24) | (gwl << 8) | gcl;
+                        continue;
+                    }
+                    if ((seed >> 27) == 1) { stream[nw++] = 0; continue; }
+                    cmd = cmds[(seed >> 8) % (sizeof cmds / sizeof cmds[0])];
+                    seed = seed * 1664525u + 1013904223u;
+                    num = 1u + (seed >> 24) % 64u;
+                    imm = ((seed >> 4) & 0x3FFu) | (((seed >> 20) & 1u) << 14);
+                    bits = (32u >> (cmd & 3u)) * (((cmd >> 2) & 3u) + 1u);
+                    read = gwl > gcl ? gcl * (num / gwl) + (num % gwl > gcl ? gcl : num % gwl) : num;
+                    dw = (read * bits + 31u) / 32u;
+                    stream[nw++] = (cmd << 24) | (num << 16) | imm;
+                    for (u32 k = 0; k < dw; k++) {
+                        seed = seed * 1664525u + 1013904223u;
+                        stream[nw++] = seed;
+                    }
+                    stream[nw++] = 0;
+                }
+                stream[nw++] = (0x01u << 24) | (4u << 8) | 4u;
+                while (nw & 3u) stream[nw++] = 0;
+                qwc = nw / 4u;
+                start = vif[1];
+                for (int way = 0; way < 2; way++) {
+                    u32 s2 = seed, step = 0;
+                    vif[1] = start;
+                    vif_bench_slow = way == 0;
+                    memset(vu1.mem, 0xA5, vu1.mem_size);
+                    for (at = 0; at < qwc; ) {
+                        u32 chunk;
+                        s2 = s2 * 1664525u + 1013904223u;
+                        chunk = 1u + (s2 >> 22) % 97u;
+                        if (chunk > qwc - at) chunk = qwc - at;
+                        ps2_vif_transfer(1, (const ps2_reg128 *)(const void *)(stream + at * 4u), chunk);
+                        at += chunk;
+                        {
+                            u64 h = 0x9E3779B97F4A7C15ull;
+                            for (u32 b = 0; b < vu1.mem_size; b += 8u) {
+                                u64 x;
+                                memcpy(&x, vu1.mem + b, 8);
+                                h = (h ^ x) * 0xFF51AFD7ED558CCDull;
+                            }
+                            h ^= ((u64)vif[1].unpack_written << 32) ^ vif[1].wait ^ ((u64)vif[1].num << 16);
+                            if (way == 0) trail[step] = h;
+                            else if (trail[step] != h) bad += step == 0 || trail[step - 1] == h ? 1u : 0u;
+                            step++;
+                        }
+                    }
+                    if (way == 0) {
+                        memcpy(mem_slow, vu1.mem, vu1.mem_size);
+                        after_slow = vif[1];
+                    }
+                }
+                vif_bench_slow = 0;
+                if (memcmp(mem_slow, vu1.mem, vu1.mem_size)
+                    || after_slow.unpack_written != vif[1].unpack_written
+                    || after_slow.unpack_index != vif[1].unpack_index
+                    || after_slow.wait != vif[1].wait || after_slow.num != vif[1].num
+                    || after_slow.word_lane != vif[1].word_lane)
+                    bad++;
+            }
+            if (bad) {
+                vif_test_fail++;
+                ps2_log("  FAIL bulk UNPACK differs from word by word (%u divergences in 40 streams)", bad);
+            }
+        }
+        free(stream);
+        free(mem_slow);
+        free(trail);
     }
     vif[1].mask = saved_mask;
     vif[1].mode = saved_mode;

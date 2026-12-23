@@ -71,6 +71,7 @@ typedef struct {
     u32 rec_seq;
     u32 levels;
     u32 state;
+    u64 staged_frame;
     u32 mem_block;
     VkDeviceSize mem_offset, mem_size;
     VkImage image;
@@ -267,7 +268,8 @@ typedef struct {
     VkBuffer sbuf;
     VkDeviceMemory smem;
     void *sptr;
-    size_t soff;
+    size_t soff, scap;
+    u64 sgrown;
     VkBuffer ovbuf;
     VkDeviceMemory ovmem;
     void *ovptr;
@@ -1964,6 +1966,7 @@ static int vk_init(void) {
                         | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                         &frames[i].sbuf, &frames[i].smem, &frames[i].sptr) != 0)
             return -1;
+        frames[i].scap = staging_bytes();
         if (make_buffer((VkDeviceSize)OV_MAX_VERTS * sizeof(ps2_vk_vertex),
                         VK_BUFFER_USAGE_VERTEX_BUFFER_BIT,
                         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
@@ -2453,11 +2456,122 @@ static size_t staging_bytes(void) {
     return n;
 }
 
+#define STAGING_MAX_BYTES ((size_t)256 << 20)
+#define STAGING_SHRINK_FRAMES 1500u
+
+static int staging_resize(vk_frame *fr, size_t cap) {
+    VkBuffer buf;
+    VkDeviceMemory mem;
+    void *ptr;
+    if (make_buffer(cap, VK_BUFFER_USAGE_TRANSFER_SRC_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
+                    | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    &buf, &mem, &ptr) != 0)
+        return -1;
+    vkUnmapMemory(dev, fr->smem);
+    vkDestroyBuffer(dev, fr->sbuf, NULL);
+    vkFreeMemory(dev, fr->smem, NULL);
+    fr->sbuf = buf;
+    fr->smem = mem;
+    fr->sptr = ptr;
+    fr->scap = cap;
+    return 0;
+}
+
+static void staging_fit(vk_frame *fr, size_t need) {
+    const size_t base = staging_bytes();
+    if (need > fr->scap && need <= STAGING_MAX_BYTES) {
+        const size_t cap = (need + ((size_t)4 << 20) - 1u) & ~(((size_t)4 << 20) - 1u);
+        const size_t was = fr->scap;
+        if (staging_resize(fr, cap) == 0) {
+            fr->sgrown = stat_frames;
+            ps2_log("vk: staging for frame %llu grown from %zu to %zu MB for %.1f MB of "
+                    "textures", (unsigned long long)stat_frames, was >> 20, cap >> 20,
+                    (double)need / (1024.0 * 1024.0));
+        }
+    } else if (fr->scap > base && need <= base
+               && stat_frames - fr->sgrown > STAGING_SHRINK_FRAMES) {
+        staging_resize(fr, base);
+    }
+}
+
+static size_t staging_need(void) {
+    size_t need = 0;
+    const u64 mark = stat_frames + 1u;
+    for (u32 i = 0; i < rep_ndraws; i++) {
+        u16 ti = rep_draws[i].tex;
+        vk_texture *t;
+        if (ti == 0xFFFF || ti >= ntextures) continue;
+        t = &textures[ti];
+        if (!t->rgba || t->uploaded_gen == (int)t->generation || t->staged_frame == mark)
+            continue;
+        t->staged_frame = mark;
+        need += ((size_t)t->w * t->h * 4u + 255u) & ~(size_t)255u;
+    }
+    return need;
+}
+
+typedef struct {
+    long mb;
+    u64 up0, skip0;
+    u32 nsizes;
+    struct { u32 w, h, n, same_key; } sizes[8];
+} upload_trace;
+
+static void upload_trace_begin(upload_trace *tr) {
+    static long mb = -2;
+    if (mb == -2) {
+        const char *e = getenv("PS2_TRACE_UPLOADS");
+        mb = e && *e ? strtol(e, NULL, 0) : -1;
+    }
+    tr->mb = mb;
+    tr->up0 = stat_texuploads;
+    tr->skip0 = stat_staging_skips;
+    tr->nsizes = 0;
+}
+
+static void upload_trace_note(upload_trace *tr, u32 ti) {
+    const vk_texture *t = &textures[ti];
+    u32 k;
+    if (tr->mb < 0) return;
+    for (k = 0; k < tr->nsizes; k++)
+        if (tr->sizes[k].w == t->w && tr->sizes[k].h == t->h) break;
+    if (k == tr->nsizes) {
+        if (k == 8u) return;
+        tr->sizes[k].w = t->w;
+        tr->sizes[k].h = t->h;
+        tr->sizes[k].n = tr->sizes[k].same_key = 0;
+        tr->nsizes++;
+    }
+    tr->sizes[k].n++;
+    for (u32 j = 0; j < ntextures; j++)
+        if (j != ti && textures[j].key == t->key && textures[j].rgba) {
+            tr->sizes[k].same_key++;
+            break;
+        }
+}
+
+static void upload_trace_end(const upload_trace *tr, const vk_frame *fr) {
+    char list[512];
+    size_t at = 0;
+    if (tr->mb < 0 || (fr->soff < ((size_t)tr->mb << 20) && stat_staging_skips == tr->skip0))
+        return;
+    list[0] = 0;
+    for (u32 k = 0; k < tr->nsizes && at < sizeof list; k++)
+        at += (size_t)snprintf(list + at, sizeof list - at, " %ux%u:%u(%u same key)",
+                               tr->sizes[k].w, tr->sizes[k].h, tr->sizes[k].n,
+                               tr->sizes[k].same_key);
+    ps2_log("uploads: frame %llu -- %.2f MB in %llu textures, %llu skipped;%s",
+            (unsigned long long)stat_frames, (double)fr->soff / (1024.0 * 1024.0),
+            (unsigned long long)(stat_texuploads - tr->up0),
+            (unsigned long long)(stat_staging_skips - tr->skip0), list);
+}
+
 static void upload_texture_mips(VkCommandBuffer cmd, vk_frame *fr, vk_texture *t) {
     size_t bytes = (size_t)t->w * t->h * 4u;
     u32 gen = __atomic_load_n(&t->generation, __ATOMIC_ACQUIRE);
     VkBufferImageCopy region;
-    if (fr->soff + bytes > staging_bytes()) { stat_staging_skips++; return; }
+    if (fr->soff + bytes > fr->scap) { stat_staging_skips++; return; }
     if (!t->image) {
         if (make_tex_image(t, t->levels) != 0) return;
         if (t->set) rebind_set_s(t->set, t->view, sampler_mip);
@@ -2533,7 +2647,7 @@ static void upload_texture(VkCommandBuffer cmd, vk_frame *fr, vk_texture *t) {
     VkBufferImageCopy region;
     u32 gen = __atomic_load_n(&t->generation, __ATOMIC_ACQUIRE);
     if (t->levels > 1u) { upload_texture_mips(cmd, fr, t); return; }
-    if (fr->soff + bytes > staging_bytes()) {
+    if (fr->soff + bytes > fr->scap) {
         static int said;
         stat_staging_skips++;
         if (!said) {
@@ -3657,17 +3771,25 @@ static void render_list(VkCommandBuffer cmd, vk_frame *fr) {
             rep_ndraws = keep;
         }
     }
-    for (i = 0; i < rep_ndraws; i++) {
-        u16 ti = rep_draws[i].tex;
-        if (ti != 0xFFFF && ti < ntextures) {
-            vk_texture *t = &textures[ti];
-            if (t->rgba && t->uploaded_gen != (int)t->generation)
-                upload_texture(cmd, fr, t);
+    {   upload_trace tr;
+        upload_trace_begin(&tr);
+        staging_fit(fr, staging_need());
+        for (i = 0; i < rep_ndraws; i++) {
+            u16 ti = rep_draws[i].tex;
+            if (ti != 0xFFFF && ti < ntextures) {
+                vk_texture *t = &textures[ti];
+                if (t->rgba && t->uploaded_gen != (int)t->generation) {
+                    const u64 before = stat_texuploads + stat_staging_skips;
+                    upload_texture(cmd, fr, t);
+                    if (stat_texuploads + stat_staging_skips != before) upload_trace_note(&tr, ti);
+                }
+            }
+            if (rep_draws[i].rt < RT_SLOTS) create_target(&rts[rep_draws[i].rt]);
+            if (rep_draws[i].zrt < RT_SLOTS) create_target(&rts[rep_draws[i].zrt]);
+            if (rep_draws[i].tex_rt && rep_draws[i].tex_rt <= RT_SLOTS)
+                create_target(&rts[rep_draws[i].tex_rt - 1]);
         }
-        if (rep_draws[i].rt < RT_SLOTS) create_target(&rts[rep_draws[i].rt]);
-        if (rep_draws[i].zrt < RT_SLOTS) create_target(&rts[rep_draws[i].zrt]);
-        if (rep_draws[i].tex_rt && rep_draws[i].tex_rt <= RT_SLOTS)
-            create_target(&rts[rep_draws[i].tex_rt - 1]);
+        upload_trace_end(&tr, fr);
     }
 
     if (ov_enabled()) ov_scan();

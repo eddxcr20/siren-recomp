@@ -472,6 +472,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--hidden")) want_hidden = 1;
         else if (!strcmp(argv[i], "--no-launcher")) want_launcher = 0;
         else if (!strcmp(argv[i], "--gs-test")) want_gs_test = 1;
+        else if (!strcmp(argv[i], "--gs-bench")) want_gs_test = 2;
         else if (!strcmp(argv[i], "--hle-test")) want_hle_test = 1;
         else if (!strcmp(argv[i], "--vif-test")) want_vif_test = 1;
         else if (!strcmp(argv[i], "--vu-test")) want_vu_test = 1;
@@ -618,6 +619,11 @@ int main(int argc, char **argv) {
     ps2_statecap_init(ps2_ram, PS2_RAM_SIZE);
     ps2_gs_init();
     ps2_vu1_init();
+    if (want_gs_test == 2) {
+        extern int ps2_gs_bench(void);
+        extern int ps2_vif_bench(void);
+        return ps2_gs_bench() | ps2_vif_bench();
+    }
     if (want_gs_test) return ps2_gs_selftest();
     if (want_hle_test) {
         extern int ps2_hle_selftest(const char *disc);
