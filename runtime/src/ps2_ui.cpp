@@ -451,10 +451,10 @@ bool combo_row(const char *label, const char *help, int *value, const ps2_str *i
 }
 
 bool adjust_keys(ImGuiID id, float *v, float lo, float hi, float step) {
-    static const ImGuiKey DOWN[] = { ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft, ImGuiKey_GamepadLStickLeft };
-    static const ImGuiKey UP[] = { ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight, ImGuiKey_GamepadLStickRight };
+    static const ImGuiKey DOWN[] = { ImGuiKey_LeftArrow, ImGuiKey_GamepadDpadLeft };
+    static const ImGuiKey UP[] = { ImGuiKey_RightArrow, ImGuiKey_GamepadDpadRight };
     bool moved = false;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) {
         ImGui::SetKeyOwner(DOWN[i], id);
         ImGui::SetKeyOwner(UP[i], id);
         if (ImGui::IsKeyPressed(DOWN[i], ImGuiInputFlags_Repeat, id)) { *v -= step; moved = true; }
@@ -489,7 +489,7 @@ bool slider_row(const char *label, const char *help, const char *value_text,
         nv = std::fmin(hi, std::fmax(lo, nv));
         if (nv != *v) { *v = nv; moved = true; }
     }
-    if (focused) moved |= adjust_keys(id, v, lo, hi, step);
+    if (focused && GImGui->NavCursorVisible) moved |= adjust_keys(id, v, lo, hi, step);
     const int segs = std::max(12, (int)(w / (em() * 0.72f)));
     const float seg_w = w / (float)segs;
     const float f = (*v - lo) / (hi - lo);
@@ -865,10 +865,16 @@ void page_interface() {
         ImGui::EndCombo();
         return done;
     });
+    static float pending = -1.0f;
+    float scale = pending >= 0.0f ? pending : ps2_cfg.ui_scale;
     char v[32];
-    snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.ui_scale * 100.0f));
-    if (slider_row(tr(S_MENU_TEXT), tr(S_MENU_TEXT_HELP), v, &ps2_cfg.ui_scale, 0.75f, 2.0f, 0.05f))
+    snprintf(v, sizeof v, "%.0f%%", (double)(scale * 100.0f));
+    if (slider_row(tr(S_MENU_TEXT), tr(S_MENU_TEXT_HELP), v, &scale, 0.75f, 2.0f, 0.05f)) pending = scale;
+    if (pending >= 0.0f && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        ps2_cfg.ui_scale = pending;
+        pending = -1.0f;
         changed(0);
+    }
 }
 
 void page_subtitles() {
