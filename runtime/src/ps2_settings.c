@@ -49,6 +49,15 @@ const char *ps2_key_name(int scancode) {
     static unsigned next;
     const char *n;
     if (scancode <= 0) return "-";
+    if (PS2_KEYBIND_IS_MOUSE(scancode)) {
+        static const ps2_str MOUSE[4] = { S_MOUSE_LEFT, S_MOUSE_RIGHT, S_MOUSE_UP, S_MOUSE_DOWN };
+        return ps2_tr(MOUSE[scancode & 3]);
+    }
+    if (PS2_KEYBIND_IS_MOUSEBTN(scancode)) {
+        static const ps2_str BUTTON[5] = { S_MOUSE_BTN_LEFT, S_MOUSE_BTN_MIDDLE, S_MOUSE_BTN_RIGHT,
+                                           S_MOUSE_BTN_4, S_MOUSE_BTN_5 };
+        return ps2_tr(BUTTON[scancode - PS2_KEYBIND_MOUSE_BUTTON - 1]);
+    }
     for (size_t i = 0; i < sizeof SPANISH / sizeof SPANISH[0]; i++)
         if (SPANISH[i].sc == scancode) return ps2_tr(SPANISH[i].name);
     n = SDL_GetScancodeName((SDL_Scancode)scancode);
@@ -87,6 +96,7 @@ void ps2_settings_default_bindings(ps2_settings *s, int keyboard, int pad) {
     if (keyboard) {
         memset(s->key, 0, sizeof s->key);
         s->key[PS2_ACT_START][0]    = SDL_SCANCODE_RETURN;
+        s->key[PS2_ACT_START][1]    = SDL_SCANCODE_ESCAPE;
         s->key[PS2_ACT_SELECT][0]   = SDL_SCANCODE_RSHIFT;
         s->key[PS2_ACT_UP][0]       = SDL_SCANCODE_UP;
         s->key[PS2_ACT_DOWN][0]     = SDL_SCANCODE_DOWN;
@@ -105,6 +115,10 @@ void ps2_settings_default_bindings(ps2_settings *s, int keyboard, int pad) {
         s->key[PS2_ACT_LS_DOWN][0]  = SDL_SCANCODE_KP_2;
         s->key[PS2_ACT_LS_LEFT][0]  = SDL_SCANCODE_KP_4;
         s->key[PS2_ACT_LS_RIGHT][0] = SDL_SCANCODE_KP_6;
+        s->key[PS2_ACT_RS_UP][0]    = PS2_KEYBIND_MOUSEDIR(PS2_MOUSE_Y, 0);
+        s->key[PS2_ACT_RS_DOWN][0]  = PS2_KEYBIND_MOUSEDIR(PS2_MOUSE_Y, 1);
+        s->key[PS2_ACT_RS_LEFT][0]  = PS2_KEYBIND_MOUSEDIR(PS2_MOUSE_X, 0);
+        s->key[PS2_ACT_RS_RIGHT][0] = PS2_KEYBIND_MOUSEDIR(PS2_MOUSE_X, 1);
     }
     if (pad) {
         memset(s->pad, 0, sizeof s->pad);
@@ -194,6 +208,8 @@ void ps2_settings_defaults(ps2_settings *s) {
     s->deadzone = 0.0f;
     s->axis_scale = 1.33f;
     s->button_deadzone = 0.0f;
+    s->mouse_sens = 1.0f;
+    s->mouse_min = 0.0f;
     s->subs_on = 1;
     s->subs_scale = 1.0f;
     snprintf(s->language, sizeof s->language, "es");
@@ -236,9 +252,12 @@ static void sanitize(ps2_settings *s) {
     s->show_fps = s->show_fps != 0;
     s->ui_scale = clampf(s->ui_scale, 0.5f, 3.0f);
     s->block_input_in_menu = s->block_input_in_menu != 0;
+    s->input_device = clampi(s->input_device, PS2_INPUT_CONTROLLER, PS2_INPUT_KEYBOARD);
     for (int a = 0; a < PS2_ACT_COUNT; a++)
         for (int k = 0; k < PS2_BIND_SLOTS; k++) {
-            if (s->key[a][k] < 0 || s->key[a][k] >= SDL_SCANCODE_COUNT) s->key[a][k] = 0;
+            if ((s->key[a][k] < 0 || s->key[a][k] >= SDL_SCANCODE_COUNT)
+                && !PS2_KEYBIND_IS_MOUSE(s->key[a][k]) && !PS2_KEYBIND_IS_MOUSEBTN(s->key[a][k]))
+                s->key[a][k] = 0;
             if (s->pad[a][k] < 0 || s->pad[a][k] > 0x1FF) s->pad[a][k] = 0;
         }
     s->deadzone = clampf(s->deadzone, 0.0f, 1.0f);
@@ -246,6 +265,8 @@ static void sanitize(ps2_settings *s) {
     s->button_deadzone = clampf(s->button_deadzone, 0.0f, 1.0f);
     s->invert[0] = clampi(s->invert[0], 0, 3);
     s->invert[1] = clampi(s->invert[1], 0, 3);
+    s->mouse_sens = clampf(s->mouse_sens, 0.05f, 5.0f);
+    s->mouse_min = clampf(s->mouse_min, 0.0f, 0.9f);
     s->subs_on = s->subs_on != 0;
     s->subs_scale = clampf(s->subs_scale, 0.5f, 2.0f);
     s->voices = clampi(s->voices, PS2_VOICES_SPANISH, PS2_VOICES_JAPANESE);
@@ -297,11 +318,14 @@ static const cfg_field fields[] = {
     FI("display", "show_fps", show_fps, "1 on"),
     FF("display", "menu_scale", ui_scale, "0.5..3"),
     FI("input", "block_game_input_in_menu", block_input_in_menu, "1 on"),
+    FI("input", "device", input_device, "the one that moves the game: 0 the chosen controller (keyboard and mouse while none is connected), 1 keyboard and mouse"),
     FF("analog", "deadzone", deadzone, "PCSX2 Analog Deadzone, both sticks, 0..1"),
     FF("analog", "axis_scale", axis_scale, "PCSX2 Analog Sensitivity, 0.01..2 (default 1.33)"),
     FF("analog", "button_deadzone", button_deadzone, "PCSX2 Button/Trigger Deadzone, 0..1"),
     FI("analog", "invert_left", invert[0], "0 none, 1 left/right, 2 up/down, 3 both"),
     FI("analog", "invert_right", invert[1], "0 none, 1 left/right, 2 up/down, 3 both"),
+    FF("mouse", "sensitivity", mouse_sens, "0.05..5; 1 = full stick 500 counts from the centre"),
+    FF("mouse", "min_response", mouse_min, "0..0.9; stick travel the mouse starts at once it leaves the centre"),
     FK("ui", "language", language, "es (Spanish, the only language for now)"),
     FI("subtitles", "enabled", subs_on, "1 draw the subtitles"),
     FF("subtitles", "size", subs_scale, "0.5..2; 1 = 4.8% of the window height"),
@@ -442,7 +466,9 @@ void ps2_settings_save(void) {
         if (fd->comment[0]) fprintf(f, "%-26s = %-10s ; %s\n", fd->key, val, fd->comment);
         else fprintf(f, "%-26s = %s\n", fd->key, val);
     }
-    fprintf(f, "\n[keyboard]\n; action = primary secondary, as SDL scancodes (0 = unbound)\n");
+    fprintf(f, "\n[keyboard]\n; action = primary secondary: SDL scancode, 1024 | axis << 1 | positive"
+               " for mouse motion (axis 0 x, 1 y), or 1280 + mouse button (1 left, 2 middle, 3 right,"
+               " 4 and 5 the side ones); 0 = unbound\n");
     for (int a = 0; a < PS2_ACT_COUNT; a++)
         fprintf(f, "%-26s = %3d %3d    ; %s, %s\n", act_keys[a], ps2_cfg.key[a][0],
                 ps2_cfg.key[a][1], ps2_key_name(ps2_cfg.key[a][0]),
@@ -493,19 +519,22 @@ float ps2_pad_axis_value(int raw, int positive) {
 void ps2_pad_stick(float deadzone, float axis_scale, int invert, const float v[4],
                    unsigned char *x, unsigned char *y) {
     unsigned raw[4], px, nx, py, ny;
+    int dx, dy;
     for (int i = 0; i < 4; i++)
         raw[i] = (unsigned char)clampf(v[i] * axis_scale * 255.0f, 0.0f, 255.0f);
     px = raw[invert & 1 ? 2 : 3];
     nx = raw[invert & 1 ? 3 : 2];
     py = raw[invert & 2 ? 0 : 1];
     ny = raw[invert & 2 ? 1 : 0];
-#define MERGE(pos, neg) ((pos) != 0 ? 127u + ((pos) + 1u) / 2u : 127u - (neg) / 2u)
-    *x = (unsigned char)MERGE(px, nx);
-    *y = (unsigned char)MERGE(py, ny);
+    dx = (int)px - (int)nx;
+    dy = (int)py - (int)ny;
+#define MERGE(d) ((d) > 0 ? 127u + ((unsigned)(d) + 1u) / 2u : 127u - (unsigned)(-(d)) / 2u)
+    *x = (unsigned char)MERGE(dx);
+    *y = (unsigned char)MERGE(dy);
 #undef MERGE
     if (deadzone > 0.0f) {
-        float fx = px != 0 ? (float)px / 255.0f : (float)nx / -255.0f;
-        float fy = py != 0 ? (float)py / 255.0f : (float)ny / -255.0f;
+        float fx = (float)dx / 255.0f;
+        float fy = (float)dy / 255.0f;
         if (fx != 0.0f || fy != 0.0f) {
             float theta = atan2f(fy, fx);
             float dzx = cosf(theta) * deadzone, dzy = sinf(theta) * deadzone;
@@ -525,4 +554,148 @@ int ps2_pad_trigger(float button_deadzone, float value, unsigned char *pressure)
 
 int ps2_pad_button(float button_deadzone, float value) {
     return (value < button_deadzone ? 0.0f : value) > 0.0f;
+}
+
+void ps2_mouse_look_move(float pos[2], float dx, float dy, float sensitivity) {
+    const float k = sensitivity / PS2_MOUSE_FULL_TRAVEL;
+    float x = pos[0] + dx * k, y = pos[1] + dy * k;
+    const float r = sqrtf(x * x + y * y);
+    if (r > 1.0f) { x /= r; y /= r; }
+    pos[0] = x;
+    pos[1] = y;
+}
+
+float ps2_mouse_axis_value(float pos, int positive, float min_response) {
+    const float s = positive ? pos : -pos;
+    if (s < PS2_MOUSE_REST) return 0.0f;
+    return clampf(min_response + (1.0f - min_response) * s, 0.0f, 1.0f);
+}
+
+int ps2_settings_mouse_bound(const ps2_settings *s) {
+    for (int a = 0; a < PS2_ACT_COUNT; a++)
+        for (int k = 0; k < PS2_BIND_SLOTS; k++)
+            if (PS2_KEYBIND_IS_MOUSE(s->key[a][k])) return 1;
+    return 0;
+}
+
+static unsigned stick_single_source(unsigned pos, unsigned neg) {
+    return pos != 0 ? 127u + (pos + 1u) / 2u : 127u - neg / 2u;
+}
+
+int ps2_input_selftest(void) {
+    int bad = 0;
+    for (int i = 0; i <= 255; i++) {
+        const float f = (float)i / 255.0f;
+        for (int dir = 0; dir < 4; dir++) {
+            float v[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+            unsigned char x, y;
+            unsigned raw = (unsigned char)clampf(f * 255.0f, 0.0f, 255.0f);
+            v[dir] = f;
+            ps2_pad_stick(0.0f, 1.0f, 0, v, &x, &y);
+            const unsigned want_x = dir == 2 ? stick_single_source(0, raw)
+                                  : dir == 3 ? stick_single_source(raw, 0) : 127u;
+            const unsigned want_y = dir == 0 ? stick_single_source(0, raw)
+                                  : dir == 1 ? stick_single_source(raw, 0) : 127u;
+            if (x != want_x || y != want_y) {
+                if (bad++ < 8)
+                    printf("input-test: one source, direction %d at %d gives (%u,%u), not (%u,%u)\n",
+                           dir, i, x, y, want_x, want_y);
+            }
+        }
+    }
+    {
+        const float rest = 128.0f / 32767.0f;
+        float v[4] = { 1.0f, rest, 1.0f, rest };
+        unsigned char x, y;
+        ps2_pad_stick(0.0f, 1.33f, 0, v, &x, &y);
+        if (x > 1 || y > 1) {
+            printf("input-test: a key held against a resting stick gives (%u,%u), not about (0,0)\n", x, y);
+            bad++;
+        }
+        v[0] = v[2] = rest;
+        v[1] = v[3] = 1.0f;
+        ps2_pad_stick(0.0f, 1.33f, 0, v, &x, &y);
+        if (x < 254 || y < 254) {
+            printf("input-test: the opposite keys give (%u,%u), not about (255,255)\n", x, y);
+            bad++;
+        }
+    }
+    {
+        static const struct { float dx, dy, sens, x, y; } M[] = {
+            {  250.0f,    0.0f, 1.0f,  0.5f,     0.0f     },
+            {    0.0f,    0.0f, 1.0f,  0.5f,     0.0f     },
+            {  750.0f,    0.0f, 1.0f,  1.0f,     0.0f     },
+            { -500.0f,    0.0f, 1.0f,  0.0f,     0.0f     },
+            {    0.0f, -250.0f, 2.0f,  0.0f,    -1.0f     },
+            {    0.0f,  500.0f, 1.0f,  0.0f,     0.0f     },
+            { 1000.0f, 1000.0f, 1.0f,  0.70711f, 0.70711f },
+            { -353.553f, -353.553f, 1.0f, 0.0f,  0.0f     },
+        };
+        float pos[2] = { 0.0f, 0.0f };
+        for (size_t i = 0; i < sizeof M / sizeof M[0]; i++) {
+            ps2_mouse_look_move(pos, M[i].dx, M[i].dy, M[i].sens);
+            if (fabsf(pos[0] - M[i].x) > 1e-3f || fabsf(pos[1] - M[i].y) > 1e-3f) {
+                printf("input-test: mouse step %zu leaves the stick at (%.4f,%.4f), not (%.4f,%.4f)\n",
+                       i, (double)pos[0], (double)pos[1], (double)M[i].x, (double)M[i].y);
+                bad++;
+            }
+        }
+        static const struct { float pos; int positive; float min, want; } C[] = {
+            {  0.0f,  1, 0.0f, 0.0f },
+            {  0.0f,  1, 0.3f, 0.0f },
+            {  0.01f, 1, 0.3f, 0.0f },
+            {  0.5f,  1, 0.0f, 0.5f },
+            {  0.5f,  0, 0.0f, 0.0f },
+            { -0.5f,  0, 0.0f, 0.5f },
+            {  0.5f,  1, 0.2f, 0.6f },
+            {  1.0f,  1, 0.5f, 1.0f },
+        };
+        for (size_t i = 0; i < sizeof C / sizeof C[0]; i++) {
+            const float got = ps2_mouse_axis_value(C[i].pos, C[i].positive, C[i].min);
+            if (fabsf(got - C[i].want) > 1e-5f) {
+                printf("input-test: mouse stick at %.2f (%s side, minimum %.2f) gives %.5f, not %.5f\n",
+                       (double)C[i].pos, C[i].positive ? "positive" : "negative",
+                       (double)C[i].min, (double)got, (double)C[i].want);
+                bad++;
+            }
+        }
+    }
+    {
+        ps2_settings s;
+        ps2_settings_defaults(&s);
+        if (!ps2_settings_mouse_bound(&s)
+            || s.key[PS2_ACT_RS_LEFT][0] != PS2_KEYBIND_MOUSEDIR(PS2_MOUSE_X, 0)
+            || s.key[PS2_ACT_RS_DOWN][0] != PS2_KEYBIND_MOUSEDIR(PS2_MOUSE_Y, 1)) {
+            printf("input-test: the default keyboard does not move the right stick with the mouse\n");
+            bad++;
+        }
+        if (s.key[PS2_ACT_START][1] != SDL_SCANCODE_ESCAPE) {
+            printf("input-test: Esc is not Start on the default keyboard\n");
+            bad++;
+        }
+        s.key[PS2_ACT_RS_UP][1] = PS2_KEYBIND_MOUSEDIR(PS2_MOUSE_Y, 1);
+        s.key[PS2_ACT_CROSS][1] = 0x404;
+        s.key[PS2_ACT_SQUARE][1] = SDL_SCANCODE_COUNT;
+        s.key[PS2_ACT_R1][1] = PS2_KEYBIND_MOUSEBTN(SDL_BUTTON_LEFT);
+        s.key[PS2_ACT_L1][1] = PS2_KEYBIND_MOUSEBTN(SDL_BUTTON_X2);
+        s.key[PS2_ACT_R2][1] = PS2_KEYBIND_MOUSE_BUTTON;
+        s.key[PS2_ACT_L2][1] = PS2_KEYBIND_MOUSEBTN(6);
+        sanitize(&s);
+        if (s.key[PS2_ACT_RS_UP][1] != PS2_KEYBIND_MOUSEDIR(PS2_MOUSE_Y, 1)
+            || s.key[PS2_ACT_R1][1] != PS2_KEYBIND_MOUSEBTN(SDL_BUTTON_LEFT)
+            || s.key[PS2_ACT_L1][1] != PS2_KEYBIND_MOUSEBTN(SDL_BUTTON_X2)
+            || s.key[PS2_ACT_R2][1] != 0 || s.key[PS2_ACT_L2][1] != 0
+            || s.key[PS2_ACT_CROSS][1] != 0 || s.key[PS2_ACT_SQUARE][1] != 0) {
+            printf("input-test: sanitize keeps a bad code or drops a mouse binding\n");
+            bad++;
+        }
+        for (int a = 0; a < PS2_ACT_COUNT; a++)
+            for (int k = 0; k < PS2_BIND_SLOTS; k++) s.key[a][k] = 0;
+        if (ps2_settings_mouse_bound(&s)) {
+            printf("input-test: an empty keyboard still counts as using the mouse\n");
+            bad++;
+        }
+    }
+    printf("input-test: %s\n", bad ? "FAILED" : "ok");
+    return bad != 0;
 }

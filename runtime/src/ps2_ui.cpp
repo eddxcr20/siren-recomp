@@ -34,6 +34,7 @@ int g_cap = CAP_NONE, g_cap_act, g_cap_slot;
 bool g_cap_armed;
 Uint64 g_cap_start;
 Sint16 g_cap_base[SDL_GAMEPAD_AXIS_COUNT];
+bool g_cap_over_button;
 
 enum Page { PAGE_PLAY, PAGE_GRAPHICS, PAGE_SUBTITLES, PAGE_CONTROLS, PAGE_INTERFACE, PAGE_GAME, PAGE_COUNT };
 const ps2_str PAGE_NAMES[PAGE_COUNT] = { S_NAV_PLAY, S_NAV_GRAPHICS, S_NAV_SUBTITLES, S_NAV_CONTROLS, S_NAV_INTERFACE, S_NAV_GAME };
@@ -61,7 +62,6 @@ bool g_pick_open;
 char g_pick_error[256];
 
 const char *g_help_title, *g_help;
-bool g_sub_preview;
 
 ImFont *g_ui_font, *g_serif_font, *g_sub_font;
 const float UI_FONT_PX = 17.0f;
@@ -270,10 +270,39 @@ void start_capture(int kind, int act, int slot) {
     g_cap_act = act;
     g_cap_slot = slot;
     g_cap_armed = false;
+    g_cap_over_button = false;
     g_cap_start = SDL_GetTicks();
 }
 
 void end_capture() { g_cap = CAP_NONE; }
+
+int mouse_code_for(int act) {
+    const int dir = (act - PS2_ACT_LS_UP) % 4;
+    return PS2_KEYBIND_MOUSEDIR(dir < 2 ? PS2_MOUSE_Y : PS2_MOUSE_X, dir & 1);
+}
+
+bool capture_takes_mouse() { return g_cap == CAP_KEY && g_cap_act >= PS2_ACT_LS_UP; }
+
+int right_stick_on_mouse() {
+    for (int act = PS2_ACT_RS_UP; act <= PS2_ACT_RS_RIGHT; act++)
+        if (ps2_cfg.key[act][0] != mouse_code_for(act) && ps2_cfg.key[act][1] != mouse_code_for(act)) return 0;
+    return 1;
+}
+
+void set_right_stick_mouse(bool on) {
+    for (int act = PS2_ACT_RS_UP; act <= PS2_ACT_RS_RIGHT; act++) {
+        int slot = -1;
+        for (int k = 0; k < PS2_BIND_SLOTS; k++)
+            if (PS2_KEYBIND_IS_MOUSE(ps2_cfg.key[act][k])) {
+                ps2_cfg.key[act][k] = 0;
+                slot = k;
+            }
+        if (!on) continue;
+        if (slot < 0) slot = ps2_cfg.key[act][0] ? 1 : 0;
+        bind_key(act, slot, mouse_code_for(act));
+    }
+    changed(0);
+}
 
 void update_capture_arming() {
     if (g_cap == CAP_NONE || g_cap_armed) return;
@@ -282,6 +311,7 @@ void update_capture_arming() {
     const bool *ks = SDL_GetKeyboardState(&nk);
     for (int i = 0; ks && i < nk; i++)
         if (ks[i]) return;
+    if (SDL_GetMouseState(nullptr, nullptr)) return;
     SDL_Gamepad *g = ps2_video_gamepad();
     memset(g_cap_base, 0, sizeof g_cap_base);
     if (g) {
@@ -298,7 +328,7 @@ bool capture_event(const SDL_Event *e) {
     case SDL_EVENT_KEY_DOWN: {
         if (e->key.repeat || !g_cap_armed) return true;
         SDL_Scancode sc = e->key.scancode;
-        if (sc == SDL_SCANCODE_ESCAPE) { end_capture(); return true; }
+        if (sc == SDL_SCANCODE_ESCAPE && g_cap == CAP_PAD) { end_capture(); return true; }
         bool clear = sc == SDL_SCANCODE_BACKSPACE || sc == SDL_SCANCODE_DELETE;
         if (g_cap == CAP_KEY) bind_key(g_cap_act, g_cap_slot, clear ? 0 : (int)sc);
         else if (clear) bind_pad(g_cap_act, g_cap_slot, 0);
@@ -308,6 +338,14 @@ bool capture_event(const SDL_Event *e) {
     }
     case SDL_EVENT_KEY_UP:
     case SDL_EVENT_GAMEPAD_BUTTON_UP:
+        return true;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (g_cap != CAP_KEY) return false;
+        if (e->button.button == SDL_BUTTON_LEFT && g_cap_over_button) return false;
+        if (g_cap_armed && e->button.button >= SDL_BUTTON_LEFT && e->button.button <= SDL_BUTTON_X2) {
+            bind_key(g_cap_act, g_cap_slot, PS2_KEYBIND_MOUSEBTN(e->button.button));
+            end_capture();
+        }
         return true;
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
         if (g_cap == CAP_PAD && g_cap_armed) {
@@ -944,11 +982,6 @@ void page_subtitles() {
                    v, &ps2_cfg.subs_scale, 0.5f, 2.0f, 0.05f))
         changed(0);
     if (!have) ImGui::EndDisabled();
-    if (have && !ps2_ui_launcher_active()) {
-        g_sub_preview = ps2_cfg.subs_on != 0;
-        ImGui::Dummy(ImVec2(0.0f, em() * 0.4f));
-        muted_wrapped(tr(S_SUBS_SAMPLE_NOTE));
-    }
 }
 
 struct Group { ps2_str title; int acts[4]; };
@@ -1065,31 +1098,67 @@ void analog_rows() {
     if (combo_row(tr(S_INVERT_RIGHT), tr(S_INVERT_RIGHT_HELP), &ps2_cfg.invert[1], INVERT, 4)) changed(0);
 }
 
-void controller_rows() {
-    section(tr(S_SEC_CONTROLLER), nullptr, true);
-    row(tr(S_CONTROLLER), tr(S_CONTROLLER_HELP), [](float) {
+void mouse_rows() {
+    if (section(tr(S_SEC_MOUSE), tr(S_MOUSE_DEFAULTS))) {
+        ps2_settings d;
+        ps2_settings_defaults(&d);
+        ps2_cfg.mouse_sens = d.mouse_sens;
+        ps2_cfg.mouse_min = d.mouse_min;
+        changed(0);
+    }
+    int on = right_stick_on_mouse();
+    if (toggle_row(tr(S_RSTICK_MOUSE), tr(S_RSTICK_MOUSE_HELP), &on)) set_right_stick_mouse(on != 0);
+    char v[32];
+    snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.mouse_sens * 100.0f));
+    if (slider_row(tr(S_MOUSE_SENS), tr(S_MOUSE_SENS_HELP), v, &ps2_cfg.mouse_sens, 0.05f, 5.0f, 0.05f))
+        changed(0);
+    snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.mouse_min * 100.0f));
+    if (slider_row(tr(S_MOUSE_MIN), tr(S_MOUSE_MIN_HELP), v, &ps2_cfg.mouse_min, 0.0f, 0.9f, 0.01f))
+        changed(0);
+}
+
+const char *input_device_name() {
+    SDL_Gamepad *cur = ps2_video_gamepad();
+    if (ps2_cfg.input_device == PS2_INPUT_KEYBOARD) return tr(S_CARD_KEYBOARD);
+    if (!cur) return tr(S_DEVICE_FALLBACK);
+    const char *name = SDL_GetGamepadName(cur);
+    return name ? name : tr(S_CONTROLLER);
+}
+
+void device_rows() {
+    section(tr(S_SEC_DEVICE), nullptr, true);
+    row(tr(S_DEVICE), tr(S_DEVICE_HELP), [](float) {
         SDL_Gamepad *cur = ps2_video_gamepad();
         int n = 0;
         SDL_JoystickID *ids = SDL_GetGamepads(&n);
-        const char *preview = cur ? SDL_GetGamepadName(cur) : tr(S_NONE_CONNECTED);
-        if (!preview) preview = tr(S_CONTROLLER);
         bool done = false;
-        if (ImGui::BeginCombo("##pad", preview)) {
+        if (ImGui::BeginCombo("##device", input_device_name())) {
+            if (ImGui::Selectable(tr(S_CARD_KEYBOARD), ps2_cfg.input_device == PS2_INPUT_KEYBOARD)) {
+                ps2_cfg.input_device = PS2_INPUT_KEYBOARD;
+                done = true;
+            }
             for (int i = 0; ids && i < n; i++) {
                 const char *name = SDL_GetGamepadNameForID(ids[i]);
                 char label[192];
                 snprintf(label, sizeof label, "%s##%u", name ? name : tr(S_CONTROLLER), (unsigned)ids[i]);
-                const bool sel = cur && SDL_GetGamepadID(cur) == ids[i];
+                const bool sel = ps2_cfg.input_device == PS2_INPUT_CONTROLLER && cur
+                              && SDL_GetGamepadID(cur) == ids[i];
                 if (ImGui::Selectable(label, sel)) {
                     ps2_video_select_gamepad(ids[i]);
+                    ps2_cfg.input_device = PS2_INPUT_CONTROLLER;
                     done = true;
                 }
             }
             ImGui::EndCombo();
         }
         SDL_free(ids);
+        if (done) changed(0);
         return done;
     });
+}
+
+void controller_rows() {
+    section(tr(S_SEC_CONTROLLER), nullptr, true);
     if (toggle_row(tr(S_HOLD_GAME),
                    tr(S_HOLD_GAME_HELP),
                    &ps2_cfg.block_input_in_menu))
@@ -1098,6 +1167,8 @@ void controller_rows() {
 
 void page_controls() {
     page_title(tr(S_CONTROLS_TITLE));
+    device_rows();
+    ImGui::Dummy(ImVec2(0.0f, em() * 0.6f));
     const float gap = em() * 0.6f;
     const float w = (ImGui::GetContentRegionAvail().x - gap * 2.0f) / 3.0f;
     SDL_Gamepad *pad = ps2_video_gamepad();
@@ -1117,6 +1188,7 @@ void page_controls() {
         }
         muted_wrapped(tr(S_KEYBOARD_NOTE));
         binding_rows(false);
+        mouse_rows();
     } else if (g_ctrl_tab == CTRL_CONTROLLER) {
         controller_rows();
         if (section(tr(S_SEC_BUTTONS), tr(S_RESET_CONTROLLER))) {
@@ -1474,7 +1546,7 @@ void settings_page(int page, bool launcher) {
             help_panel(launcher, false, tr(S_GFX_TITLE),
                        tr(S_GFX_FALLBACK));
         else if (page == PAGE_SUBTITLES)
-            help_panel(launcher, true, tr(S_SUBS_TITLE),
+            help_panel(true, true, tr(S_SUBS_TITLE),
                        tr(S_SUBS_FALLBACK));
         else if (page == PAGE_CONTROLS && g_ctrl_tab == CTRL_ANALOG)
             sticks_panel();
@@ -1585,10 +1657,8 @@ void page_play(ImVec2 a, ImVec2 b) {
                  tr(kind == PS2_RENDER_CPU ? S_RENDER_CPU : S_RENDER_GPU),
                  ri.guest_w * ri.scale, ri.guest_h * ri.scale);
     }
-    SDL_Gamepad *g = ps2_video_gamepad();
-    const char *pn = g ? SDL_GetGamepadName(g) : nullptr;
-    snprintf(pad, sizeof pad, "%s", pn ? pn : tr(S_CARD_KEYBOARD));
-    const char *labels[] = { tr(S_SEC_VOICES), tr(S_SEC_SUBTITLES), tr(S_SEC_DISPLAY), tr(S_SEC_QUALITY), tr(S_SEC_CONTROLLER) };
+    snprintf(pad, sizeof pad, "%s", ps2_video_keyboard_in_use() ? tr(S_CARD_KEYBOARD) : input_device_name());
+    const char *labels[] = { tr(S_SEC_VOICES), tr(S_SEC_SUBTITLES), tr(S_SEC_DISPLAY), tr(S_SEC_QUALITY), tr(S_SUM_INPUT) };
     const char *values[] = { voices, subs, display, render, pad };
     const float col = (w - em() * 7.0f) / 5.0f;
     const float sy = b.y - em() * 10.5f;
@@ -1721,15 +1791,27 @@ void draw_capture_popup() {
     ImGui::TextColored(ACCENT_HI, "%s", g_cap == CAP_KEY ? tr(S_PRESS_KEY)
                                                         : tr(S_PRESS_BUTTON));
     if (!g_cap_armed) ImGui::TextDisabled(tr(S_RELEASE_FIRST));
-    ImGui::TextDisabled(tr(S_ESC_CANCELS));
+    ImGui::TextDisabled(g_cap == CAP_KEY ? tr(S_BACKSPACE_CLEARS) : tr(S_ESC_CANCELS));
     ImGui::Spacing();
+    bool over = false;
+    if (capture_takes_mouse()) {
+        if (ImGui::Button(ps2_key_name(mouse_code_for(g_cap_act)))) {
+            bind_key(g_cap_act, g_cap_slot, mouse_code_for(g_cap_act));
+            end_capture();
+        }
+        over |= ImGui::IsItemHovered();
+        ImGui::SameLine();
+    }
     if (ImGui::Button(tr(S_CLEAR_BINDING))) {
         if (g_cap == CAP_KEY) bind_key(g_cap_act, g_cap_slot, 0);
         else bind_pad(g_cap_act, g_cap_slot, 0);
         end_capture();
     }
+    over |= ImGui::IsItemHovered();
     ImGui::SameLine();
     if (ImGui::Button(tr(S_CANCEL))) end_capture();
+    over |= ImGui::IsItemHovered();
+    g_cap_over_button = over;
     if (g_cap == CAP_NONE) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
@@ -1777,13 +1859,10 @@ const char *sub_row_end(ImFont *font, float size, const char *p, const char *end
 }
 
 void draw_subs() {
-    if (g_sub_preview)
-        snprintf(g_sub_text, sizeof g_sub_text, "%s", "As\xC3\xAD se ver\xC3\xA1n los subt\xC3\xADtulos mientras juegas.");
-    else if (!ps2_subs_text(g_sub_text, sizeof g_sub_text))
-        return;
+    if (!ps2_subs_text(g_sub_text, sizeof g_sub_text)) return;
     ImGuiIO &io = ImGui::GetIO();
     ImFont *font = g_sub_font;
-    ImDrawList *dl = ImGui::GetForegroundDrawList();
+    ImDrawList *dl = ImGui::GetBackgroundDrawList();
     const float size = std::fmax(12.0f, io.DisplaySize.y * 0.048f * ps2_cfg.subs_scale);
     const float wrap = io.DisplaySize.x * 0.86f;
     const float edge = std::fmax(1.0f, size * 0.07f);
@@ -1961,7 +2040,6 @@ void ps2_ui_draw(VkCommandBuffer cmd) {
     ImGui_ImplVulkan_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
-    g_sub_preview = false;
     if (launcher) {
         draw_launcher();
         draw_capture_popup();

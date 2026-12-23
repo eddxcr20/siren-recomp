@@ -32,10 +32,11 @@ Hoja de ruta:
 - [ ] **Lanzador y controles**
   - [x] Un lanzador para cambiar los ajustes gráficos antes de empezar
   - [x] Subtítulos en el lanzador: tamaño y activar o desactivar
-  - [ ] Jugar con teclado y mouse
+  - [x] Jugar con teclado y mouse
   - [ ] Reasignar teclado y control desde el lanzador
   - [x] Dibujar con la GPU o con la CPU (Vulkan por procesador de Mesa), a
     elegir en el lanzador
+  - [ ] Cámara moderna: girar la vista libremente con el mouse
 - [ ] **F6 Voces japonesas con subtítulos** (el objetivo original)
   - [x] Audio japonés en películas, escenas del motor y vista ajena
   - [x] Subtítulos en español sincronizados con el audio japonés
@@ -222,8 +223,19 @@ toma cercana (`c`), que es la que se corrige.
   `./siren --i18n-test` comprueba que no falte ninguno. El código, sus
   comentarios y los registros siguen en inglés.
 - Los controles se leen con SDL3 y se pueden conectar mientras corre.
+- **Controles → Jugar con** elige qué mueve el juego: el teclado y el mouse,
+  o uno de los controles conectados; los demás no hacen nada (si eliges un
+  control y no hay ninguno, responden el teclado y el mouse). Los menús se
+  manejan con cualquiera. Una acción admite teclas, botones del mouse o una
+  dirección del mouse; por defecto la palanca derecha va en el mouse. El
+  mouse mueve la palanca como si la sostuvieras: se queda donde la deja y
+  vuelve al centro moviéndolo de regreso (en Siren esa palanca marca hacia
+  dónde mira el personaje). Mientras juegas, el puntero queda atrapado en la
+  ventana; F4 lo suelta. `./siren --input-test` comprueba cómo se combinan
+  teclas, palancas y mouse.
 - **F4** abre los mismos ajustes dentro del juego. **F11** o **Alt+Intro**
-  alterna la pantalla completa; **Esc** sale.
+  alterna la pantalla completa. **Esc** es una tecla más del juego (por
+  defecto, Start) y cierra el menú F4; el juego sale cerrando la ventana.
 - La tarjeta de memoria es un archivo en `saves/`, dentro de la carpeta de
   trabajo; `PS2_SAVE_DIR` la guarda en otro lado.
 - Para reportar fallos, **F8** escribe una instantánea completa de la máquina

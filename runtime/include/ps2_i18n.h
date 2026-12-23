@@ -142,7 +142,6 @@ extern "C" {
     X(SUBS_SHOW_HELP) \
     X(SUBS_SIZE) \
     X(SUBS_SIZE_HELP) \
-    X(SUBS_SAMPLE_NOTE) \
     X(BIND_HELP_PAD) \
     X(BIND_HELP_KEY) \
     X(GRP_FACE) \
@@ -169,7 +168,11 @@ extern "C" {
     X(INVERT_RIGHT_HELP) \
     X(SEC_CONTROLLER) \
     X(CONTROLLER) \
-    X(CONTROLLER_HELP) \
+    X(SEC_DEVICE) \
+    X(DEVICE) \
+    X(DEVICE_HELP) \
+    X(DEVICE_FALLBACK) \
+    X(SUM_INPUT) \
     X(NONE_CONNECTED) \
     X(HOLD_GAME) \
     X(HOLD_GAME_HELP) \
@@ -181,6 +184,14 @@ extern "C" {
     X(SEC_KEYBOARD) \
     X(RESET_KEYBOARD) \
     X(KEYBOARD_NOTE) \
+    X(SEC_MOUSE) \
+    X(MOUSE_DEFAULTS) \
+    X(RSTICK_MOUSE) \
+    X(RSTICK_MOUSE_HELP) \
+    X(MOUSE_SENS) \
+    X(MOUSE_SENS_HELP) \
+    X(MOUSE_MIN) \
+    X(MOUSE_MIN_HELP) \
     X(SEC_BUTTONS) \
     X(RESET_CONTROLLER) \
     X(CONTROLLER_NOTE) \
@@ -258,6 +269,7 @@ extern "C" {
     X(PRESS_BUTTON) \
     X(RELEASE_FIRST) \
     X(ESC_CANCELS) \
+    X(BACKSPACE_CLEARS) \
     X(CLEAR_BINDING) \
     X(CANCEL) \
     X(TITLE_FMT) \
@@ -330,6 +342,15 @@ extern "C" {
     X(AXIS_RTRIGGER) \
     X(AXIS_OTHER) \
     X(KEY_UNKNOWN) \
+    X(MOUSE_LEFT) \
+    X(MOUSE_RIGHT) \
+    X(MOUSE_UP) \
+    X(MOUSE_DOWN) \
+    X(MOUSE_BTN_LEFT) \
+    X(MOUSE_BTN_MIDDLE) \
+    X(MOUSE_BTN_RIGHT) \
+    X(MOUSE_BTN_4) \
+    X(MOUSE_BTN_5) \
     X(KEY_UP) \
     X(KEY_DOWN) \
     X(KEY_LEFT) \

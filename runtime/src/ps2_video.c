@@ -4472,6 +4472,10 @@ static float padbind_value(int code) {
 
 SDL_Gamepad *ps2_video_gamepad(void) { return gamepad; }
 
+int ps2_video_keyboard_in_use(void) {
+    return ps2_cfg.input_device == PS2_INPUT_KEYBOARD || !gamepad;
+}
+
 void ps2_video_select_gamepad(SDL_JoystickID id) {
     SDL_Gamepad *g;
     if (gamepad && SDL_GetGamepadID(gamepad) == id) return;
@@ -4483,9 +4487,45 @@ void ps2_video_select_gamepad(SDL_JoystickID id) {
     ps2_log("pad: %s selected", SDL_GetGamepadName(gamepad));
 }
 
+static float mouse_look[2];
+static int mouse_captured;
+
+static void update_mouse_capture(void) {
+    int want = window && !window_hidden && !window_minimised
+            && (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)
+            && !ps2_ui_launcher_active() && !ps2_ui_visible()
+            && ps2_video_keyboard_in_use() && ps2_settings_mouse_bound(&ps2_cfg);
+    if (want == mouse_captured) return;
+    if (!SDL_SetWindowRelativeMouseMode(window, want)) {
+        ps2_log("input: relative mouse mode %s failed: %s", want ? "on" : "off", SDL_GetError());
+        want = 0;
+    }
+    mouse_captured = want;
+    mouse_look[0] = mouse_look[1] = 0.0f;
+}
+
+static bool key_held_over[SDL_SCANCODE_COUNT];
+static SDL_MouseButtonFlags mouse_held_over;
+static int ui_was_open;
+
+static void hold_over_keys(const bool *keys, SDL_MouseButtonFlags buttons) {
+    const int ui_open = ps2_ui_visible() || ps2_ui_launcher_active();
+    const int closed = ui_was_open && !ui_open;
+    for (int sc = 0; sc < SDL_SCANCODE_COUNT; sc++) {
+        if (!keys || !keys[sc]) key_held_over[sc] = 0;
+        else if (closed) key_held_over[sc] = 1;
+    }
+    mouse_held_over = closed ? buttons : mouse_held_over & buttons;
+    ui_was_open = ui_open;
+}
+
 static void poll_input(void) {
-    const bool *keys = window_hidden ? NULL : SDL_GetKeyboardState(NULL);
+    const int use_keys = ps2_video_keyboard_in_use();
+    const bool *keys = window_hidden || !use_keys ? NULL : SDL_GetKeyboardState(NULL);
+    SDL_Gamepad *pad = use_keys ? NULL : gamepad;
+    const SDL_MouseButtonFlags buttons = keys ? SDL_GetMouseState(NULL, NULL) : 0;
     ps2_pad_state st;
+    float mouse[2] = { 0.0f, 0.0f };
     u16 kbmask = 0;
     float value[PS2_ACT_COUNT];
     float dz = ps2_cfg.deadzone;
@@ -4493,17 +4533,33 @@ static void poll_input(void) {
     memset(&st, 0, sizeof(st));
     st.connected = 1;
     st.lx = st.ly = st.rx = st.ry = PS2_PAD_ANALOG_NEUTRAL;
+    hold_over_keys(keys, buttons);
     if (ps2_ui_blocks_game_input()) { ps2_pad_publish(0, &st); return; }
+    if (mouse_captured) {
+        mouse[0] = mouse_look[0];
+        mouse[1] = mouse_look[1];
+    }
 
     for (int act = 0; act < PS2_ACT_COUNT; act++) {
         float v = 0.0f;
         for (int k = 0; k < PS2_BIND_SLOTS; k++) {
             int sc = ps2_cfg.key[act][k], code = ps2_cfg.pad[act][k];
-            if (keys && sc > 0 && sc < SDL_SCANCODE_COUNT && keys[sc]) {
+            if (keys && sc > 0 && sc < SDL_SCANCODE_COUNT && keys[sc] && !key_held_over[sc]) {
                 v = 1.0f;
                 if (act < PS2_ACT_BUTTONS) kbmask |= (u16)(1u << act);
             }
-            if (gamepad && code > 0) {
+            if (PS2_KEYBIND_IS_MOUSEBTN(sc)) {
+                const SDL_MouseButtonFlags m = SDL_BUTTON_MASK(sc - PS2_KEYBIND_MOUSE_BUTTON);
+                if ((buttons & m) && !(mouse_held_over & m)) {
+                    v = 1.0f;
+                    if (act < PS2_ACT_BUTTONS) kbmask |= (u16)(1u << act);
+                }
+            }
+            if (PS2_KEYBIND_IS_MOUSE(sc)) {
+                float m = ps2_mouse_axis_value(mouse[(sc >> 1) & 1], sc & 1, ps2_cfg.mouse_min);
+                if (m > v) v = m;
+            }
+            if (pad && code > 0) {
                 float p = padbind_value(code);
                 if (p > v) v = p;
             }
@@ -4532,7 +4588,7 @@ static void poll_input(void) {
             last_src = st.buttons;
             ps2_log("pad src: keyboard=%04X gamepad=%s final=%04X  "
                     "raw LT=%d RT=%d LX=%d LY=%d  out lx=%u ly=%u",
-                    kbmask, gamepad ? "yes" : "no", st.buttons,
+                    kbmask, pad ? "yes" : "no", st.buttons,
                     gamepad ? SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) : 0,
                     gamepad ? SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) : 0,
                     gamepad ? SDL_GetGamepadAxis(gamepad, SDL_GAMEPAD_AXIS_LEFTX) : 0,
@@ -4856,8 +4912,11 @@ static void pump_events(void) {
         case SDL_EVENT_GAMEPAD_REMOVED:
             if (gamepad) { SDL_CloseGamepad(gamepad); gamepad = NULL; }
             break;
+        case SDL_EVENT_MOUSE_MOTION:
+            if (mouse_captured)
+                ps2_mouse_look_move(mouse_look, e.motion.xrel, e.motion.yrel, ps2_cfg.mouse_sens);
+            break;
         case SDL_EVENT_KEY_DOWN:
-            if (e.key.key == SDLK_ESCAPE && !window_hidden) window_closed = 1;
             if (e.key.key == SDLK_F9) {
                 ps2_capture_request = 1;
                 ps2_log("capture: requested; the next field will be captured");
@@ -4904,6 +4963,7 @@ static void pump_events(void) {
         }
     }
     settings_service();
+    update_mouse_capture();
     poll_input();
 }
 

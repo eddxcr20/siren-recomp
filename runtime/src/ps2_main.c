@@ -466,6 +466,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) renderer = argv[++i];
         else if (!strcmp(argv[i], "--subs-test")) return ps2_subs_selftest() ? 1 : 0;
         else if (!strcmp(argv[i], "--i18n-test")) return ps2_i18n_selftest();
+        else if (!strcmp(argv[i], "--input-test")) return ps2_input_selftest();
         else if (!strcmp(argv[i], "--read-sectors") && i + 1 < argc)
             read_sectors = argv[++i];
         else if (!strcmp(argv[i], "--novideo")) want_video = 0;
@@ -546,6 +547,8 @@ int main(int argc, char **argv) {
                    "                PS2_PAD_SCRIPT or PS2_PAD_PLAY run\n"
                    "  --i18n-test   check that every language has every text of the\n"
                    "                launcher and the F4 menu, and exit\n"
+                   "  --input-test  check how keys, sticks and the mouse become the\n"
+                   "                game's sticks, and exit\n"
                    "  --read-sectors  write sectors of the disc as the game sees\n"
                    "                it (overlay included) to FILE and exit\n"
                    "  --capture     where F6 writes; default out/capture.gscap\n"

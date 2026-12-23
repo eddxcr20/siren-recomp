@@ -21,6 +21,16 @@ enum {
 #define PS2_PADBIND_BUTTON(b)     ((int)(b) + 1)
 #define PS2_PADBIND_AXISDIR(a, p) (PS2_PADBIND_AXIS | ((int)(a) << 1) | ((p) ? 1 : 0))
 
+enum { PS2_MOUSE_X, PS2_MOUSE_Y };
+#define PS2_KEYBIND_MOUSE          0x400
+#define PS2_KEYBIND_MOUSEDIR(a, p) (PS2_KEYBIND_MOUSE | ((int)(a) << 1) | ((p) ? 1 : 0))
+#define PS2_KEYBIND_IS_MOUSE(c)    (((c) & ~3) == PS2_KEYBIND_MOUSE)
+#define PS2_KEYBIND_MOUSE_BUTTON   0x500
+#define PS2_KEYBIND_MOUSEBTN(b)    (PS2_KEYBIND_MOUSE_BUTTON + (int)(b))
+#define PS2_KEYBIND_IS_MOUSEBTN(c) ((c) > PS2_KEYBIND_MOUSE_BUTTON && (c) <= PS2_KEYBIND_MOUSEBTN(5))
+#define PS2_MOUSE_FULL_TRAVEL      500.0f
+#define PS2_MOUSE_REST             0.02f
+
 enum { PS2_PRESET_LOW, PS2_PRESET_MEDIUM, PS2_PRESET_HIGH, PS2_PRESET_ULTRA,
        PS2_PRESET_CUSTOM };
 enum { PS2_TEXFILTER_GAME, PS2_TEXFILTER_NEAREST, PS2_TEXFILTER_BILINEAR };
@@ -34,6 +44,7 @@ enum { PS2_PRESENT_MAILBOX, PS2_PRESENT_FIFO, PS2_PRESENT_IMMEDIATE,
 #define PS2_PATH_MAX 1024
 enum { PS2_VOICES_SPANISH, PS2_VOICES_JAPANESE };
 enum { PS2_RENDER_GPU, PS2_RENDER_CPU };
+enum { PS2_INPUT_CONTROLLER, PS2_INPUT_KEYBOARD };
 
 typedef struct ps2_settings {
     int   renderer;
@@ -62,12 +73,15 @@ typedef struct ps2_settings {
     int   show_fps;
     float ui_scale;
     int   block_input_in_menu;
+    int   input_device;
     int   key[PS2_ACT_COUNT][PS2_BIND_SLOTS];
     int   pad[PS2_ACT_COUNT][PS2_BIND_SLOTS];
     float deadzone;
     float axis_scale;
     float button_deadzone;
     int   invert[2];
+    float mouse_sens;
+    float mouse_min;
     int   subs_on;
     float subs_scale;
     int   voices;
@@ -107,6 +121,10 @@ void  ps2_pad_stick(float deadzone, float axis_scale, int invert, const float v[
                     unsigned char *x, unsigned char *y);
 int   ps2_pad_trigger(float button_deadzone, float value, unsigned char *pressure);
 int   ps2_pad_button(float button_deadzone, float value);
+void  ps2_mouse_look_move(float pos[2], float dx, float dy, float sensitivity);
+float ps2_mouse_axis_value(float pos, int positive, float min_response);
+int   ps2_settings_mouse_bound(const ps2_settings *s);
+int   ps2_input_selftest(void);
 
 #ifdef __cplusplus
 }
