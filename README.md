@@ -33,7 +33,7 @@ Hoja de ruta:
   - [x] Un lanzador para cambiar los ajustes gráficos antes de empezar
   - [x] Subtítulos en el lanzador: tamaño y activar o desactivar
   - [x] Jugar con teclado y mouse
-  - [ ] Reasignar teclado y control desde el lanzador
+  - [x] Reasignar teclado y control desde el lanzador
   - [x] Dibujar con la GPU o con la CPU (Vulkan por procesador de Mesa), a
     elegir en el lanzador
   - [ ] Cámara moderna: girar la vista libremente con el mouse
