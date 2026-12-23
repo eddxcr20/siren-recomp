@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <dirent.h>
 #include <pthread.h>
@@ -409,6 +410,46 @@ const ps2_disc_file *ps2_vfs_find(const char *name) {
 }
 
 u32 ps2_vfs_file_count(void) { return nnodes; }
+
+enum { SIREN_TBL_LBA = 15000, SIREN_TBL_BYTES = 0x7800 };
+static u8 *siren_tbl;
+static pthread_mutex_t siren_tbl_lock = PTHREAD_MUTEX_INITIALIZER;
+
+int ps2_vfs_siren_tbl_find(const char *name, u32 *lba, u32 *size) {
+    u32 count, entries_off, names_off, entry_size;
+    int found = -1;
+    pthread_mutex_lock(&siren_tbl_lock);
+    if (!siren_tbl) {
+        u8 *t = (u8 *)malloc(SIREN_TBL_BYTES);
+        if (t && ps2_vfs_read_sectors(SIREN_TBL_LBA, SIREN_TBL_BYTES / SECTOR, t) >= 0) {
+            for (u32 i = 0; i < SIREN_TBL_BYTES; i++) t[i] ^= 0xFFu;
+            siren_tbl = t;
+        } else {
+            free(t);
+        }
+    }
+    if (!siren_tbl) goto out;
+    memcpy(&count, siren_tbl + 4, 4);
+    memcpy(&entries_off, siren_tbl + 16, 4);
+    memcpy(&names_off, siren_tbl + 20, 4);
+    if (!count || names_off <= entries_off || names_off >= SIREN_TBL_BYTES) goto out;
+    entry_size = (names_off - entries_off) / count;
+    for (u32 i = 0; i < count && found < 0; i++) {
+        const u8 *e = siren_tbl + entries_off + i * entry_size;
+        u32 name_off;
+        memcpy(&name_off, e + 8, 4);
+        if (names_off + name_off >= SIREN_TBL_BYTES) continue;
+        if (strncasecmp((const char *)siren_tbl + names_off + name_off, name,
+                        SIREN_TBL_BYTES - names_off - name_off))
+            continue;
+        if (lba) memcpy(lba, e, 4);
+        if (size) memcpy(size, e + 4, 4);
+        found = 0;
+    }
+out:
+    pthread_mutex_unlock(&siren_tbl_lock);
+    return found;
+}
 int ps2_vfs_ready(void) { return vfs_opened; }
 
 static u64 rd64(const u8 *p) { u64 v; memcpy(&v, p, 8); return v; }

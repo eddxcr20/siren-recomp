@@ -4677,13 +4677,21 @@ static void launcher_shot(const char *path) {
 }
 
 static void launcher_frame(void) {
-    static u64 next_ns, n;
-    const char *shot = getenv("PS2_LAUNCHER_SHOT");
+    static u64 next_ns, n, at = 60;
+    static char shot[512];
+    static int armed = -1;
     u64 now = vk_mono_ns();
+    if (armed < 0) {
+        const char *e = getenv("PS2_LAUNCHER_SHOT");
+        const char *colon = e ? strrchr(e, ':') : NULL;
+        armed = e && *e;
+        if (armed) snprintf(shot, sizeof shot, "%.*s", colon ? (int)(colon - e) : (int)strlen(e), e);
+        if (armed && colon && colon[1]) at = strtoull(colon + 1, NULL, 0);
+    }
     if (now < next_ns) SDL_DelayNS(next_ns - now);
     next_ns = vk_mono_ns() + 16666667ull;
     present_blank = 1;
-    swap_copy_once = shot && *shot && ++n == 60;
+    swap_copy_once = armed && ++n == at;
     replay_frame();
     if (swap_copy_once) launcher_shot(shot);
     swap_copy_once = 0;

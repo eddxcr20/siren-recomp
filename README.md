@@ -165,13 +165,14 @@ corrected.
 
 ### Launcher and in game
 
-- The port opens on a launcher with the game it will run (disc, voices,
-  subtitles), **Play** and every setting: graphics, display, subtitles (on or
-  off, and their size), keyboard and controller bindings, dead zones. Settings
-  apply as they change and are kept in `siren_settings.ini` next to the
-  executable (`PS2_SETTINGS_FILE` keeps them elsewhere). `--no-launcher`
-  starts the game at once; runs with `--hidden`, `--vblanks`,
-  `PS2_PAD_SCRIPT` or `PS2_PAD_PLAY` skip it as well.
+- The port opens on a launcher: **Play**, and pages for graphics, subtitles
+  (on or off, and their size), keyboard and controller bindings, dead zones
+  and the game files in use. Settings apply as they change and are kept in
+  `siren_settings.ini` next to the executable (`PS2_SETTINGS_FILE` keeps
+  them elsewhere). If `ffmpeg` is installed, the launcher shows the title
+  logo and the attract-mode demos from your disc behind it; nothing is
+  written to disk. `--no-launcher` starts the game at once; runs with
+  `--hidden`, `--vblanks`, `PS2_PAD_SCRIPT` or `PS2_PAD_PLAY` skip it as well.
 - Controllers are read through SDL3 and can be plugged in while it runs.
 - **F4** opens the same settings in game. **F11** or **Alt+Enter** toggles
   full screen; **Esc** quits.

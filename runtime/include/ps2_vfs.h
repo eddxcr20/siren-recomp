@@ -18,6 +18,7 @@ int  ps2_vfs_open(const char *disc_path);
 int  ps2_vfs_ready(void);
 
 const ps2_disc_file *ps2_vfs_find(const char *name);
+int  ps2_vfs_siren_tbl_find(const char *name, u32 *lba, u32 *size);
 u32  ps2_vfs_file_count(void);
 
 int  ps2_vfs_read_sectors(u32 lsn, u32 sectors, void *dst);

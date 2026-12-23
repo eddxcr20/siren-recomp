@@ -11,10 +11,7 @@
 u64 ps2_kernel_vblank_count(void);
 
 enum {
-    SUBS_MAX_ACTIVE = 8,
-    SUBS_TBL_LBA = 15000,
-    SUBS_TBL_BYTES = 0x7800,
-    SUBS_SECTOR = 2048
+    SUBS_MAX_ACTIVE = 8
 };
 
 #define SUBS_FIELDS_PER_SECOND 50.0
@@ -56,7 +53,6 @@ static double movie_started;
 static double movie_delay = SUBS_MOVIE_DELAY, clip_delay;
 static int trace;
 static char shown[512];
-static u8 *tbl;
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 
 static char *dup_range(const char *s, size_t n) {
@@ -164,32 +160,7 @@ int ps2_subs_parse(const char *text, size_t len) {
 }
 
 static int tbl_lookup(const char *name, u32 *lba) {
-    if (!tbl) {
-        tbl = (u8 *)malloc(SUBS_TBL_BYTES);
-        if (!tbl || ps2_vfs_read_sectors(SUBS_TBL_LBA, SUBS_TBL_BYTES / SUBS_SECTOR, tbl) < 0) {
-            free(tbl);
-            tbl = NULL;
-            return -1;
-        }
-        for (u32 i = 0; i < SUBS_TBL_BYTES; i++) tbl[i] ^= 0xFFu;
-    }
-    u32 count, entries_off, names_off;
-    memcpy(&count, tbl + 4, 4);
-    memcpy(&entries_off, tbl + 16, 4);
-    memcpy(&names_off, tbl + 20, 4);
-    if (!count || names_off <= entries_off || names_off >= SUBS_TBL_BYTES) return -1;
-    u32 entry_size = (names_off - entries_off) / count;
-    for (u32 i = 0; i < count; i++) {
-        u32 at, name_off;
-        memcpy(&at, tbl + entries_off + i * entry_size, 4);
-        memcpy(&name_off, tbl + entries_off + i * entry_size + 8, 4);
-        if (names_off + name_off >= SUBS_TBL_BYTES) continue;
-        if (!strncasecmp((const char *)tbl + names_off + name_off, name, SUBS_TBL_BYTES - names_off - name_off)) {
-            *lba = at;
-            return 0;
-        }
-    }
-    return -1;
+    return ps2_vfs_siren_tbl_find(name, lba, NULL);
 }
 
 static void resolve(void) {

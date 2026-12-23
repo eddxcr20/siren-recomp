@@ -10,6 +10,7 @@
 #include "ps2_vfs.h"
 #include "ps2_subs.h"
 #include "ps2_ui.h"
+#include "ps2_launcher_media.h"
 #include "ps2_vk_handoff.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -596,21 +597,24 @@ int main(int argc, char **argv) {
     if (subs && ps2_subs_load(subs) != 0) return 1;
     ps2_settings_load();
     ps2_video_hidden(want_hidden);
-    if (want_video && want_launcher && !want_hidden && !max_vblanks
-        && !getenv("PS2_PAD_SCRIPT") && !getenv("PS2_PAD_PLAY")) {
+    want_launcher = want_launcher && want_video && !want_hidden && !max_vblanks
+                 && !getenv("PS2_PAD_SCRIPT") && !getenv("PS2_PAD_PLAY");
+    if (want_launcher) {
         ps2_launcher_info li = { disc, jp_disc, undub, subs };
         ps2_ui_launcher_request(&li);
+        ps2_lmedia_start();
     }
     if (want_video && ps2_video_init("Forbidden Siren", 640, 448) != 0) {
         ps2_log("warning: no video output; running headless");
         want_video = 0;
     }
     video_active = want_video;
-    if (want_video && ps2_ui_launcher_active()) {
+    if (want_launcher) {
         while (ps2_ui_launcher_active() && !ps2_vk_closed()) usleep(10000);
-        if (ps2_ui_launcher_state() != PS2_LAUNCH_PLAY || ps2_vk_closed()) {
+        ps2_lmedia_stop();
+        if (ps2_ui_launcher_state() == PS2_LAUNCH_QUIT || ps2_vk_closed()) {
             ps2_log("launcher: closed without starting the game");
-            ps2_video_shutdown();
+            if (want_video) ps2_video_shutdown();
             return 0;
         }
     }
