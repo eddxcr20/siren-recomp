@@ -47,8 +47,9 @@ Hoja de ruta:
   - [x] Un solo comando que revisa tus ISOs y compila el port
   - [x] El lanzador prepara el juego desde tu ISO: el juego es una biblioteca
     aparte que se genera en tu equipo
-  - [ ] Un archivo descargable (AppImage) que no pide instalar nada, también
-    en distribuciones viejas
+  - [x] Un AppImage que no pide instalar nada, desde glibc 2.28 (Debian 10,
+    Ubuntu 20.04)
+  - [ ] Publicar la descarga
 - [ ] **Renderizador nativo** (opcional): dibujar la geometría y la interfaz
   directamente en Vulkan en vez de pasar por el GS emulado.
 
@@ -238,6 +239,29 @@ toma cercana (`c`), que es la que se corrige.
 - Para reportar fallos, **F8** escribe una instantánea completa de la máquina
   en `out/snap_NNN/` y **F7** registra cada dibujo del siguiente cuadro.
 
+## AppImage
+
+El AppImage es el lanzador con todo lo que necesita para preparar el juego:
+Zig (su compilador de C), Python, SDL3, el cargador de Vulkan y lavapipe para
+dibujar con la CPU. No trae nada del juego. Se abre, se elige la ISO en
+**Archivos del juego**, se pulsa **Preparar juego** y, al terminar, **Jugar**;
+no pide instalar compiladores ni bibliotecas. Los ajustes, las partidas y el
+juego preparado quedan en `~/.local/share/siren-recomp`, así que cambiar el
+AppImage por uno más nuevo no los toca.
+
+Pide glibc 2.28 (Debian 10, Ubuntu 20.04 y posteriores) y un escritorio con
+X11 o Wayland. Con una GPU sin Vulkan 1.3 dibuja con la CPU.
+
+```sh
+tools/appimage/construir.sh   # escribe work/appimage/Siren-Recomp-x86_64.AppImage
+tools/appimage/probar.sh "/ruta/a/Forbidden Siren (Spain).iso" debian:10 ubuntu:20.04
+```
+
+Los dos usan contenedores de Docker que se borran al terminar. `construir.sh`
+necesita además `glslc` y las fuentes Noto; las versiones y los hashes de lo
+que baja están en `tools/appimage/versiones.txt`. `probar.sh` prepara el juego
+en cada distribución, corre las autopruebas y lo arranca sin ventana.
+
 ## Pruebas
 
 ```sh
@@ -270,6 +294,7 @@ lanzador ofrece prepararlo.
   comparaciones de RAM y de cuadros por PINE).
 - `tools/port.py`: lo que corren `compilar.sh` y el botón **Preparar juego**
   del lanzador.
+- `tools/appimage/`: el constructor y las pruebas del AppImage.
 - `tools/*.py`: lectores de los formatos del juego (SIREN.TBL, SLDI, PSS,
   ADPCM), las herramientas del undub y las de subtítulos (`voices.py`,
   `subtitles.py`).

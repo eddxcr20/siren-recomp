@@ -108,15 +108,22 @@ endif()
 set_source_files_properties(src/ps2_vu.c src/ps2_gs.c src/ps2_hw.c
                             PROPERTIES COMPILE_OPTIONS "-O3")
 
-find_program(GLSLC glslc REQUIRED)
+set(PS2_SPV_DIR "" CACHE PATH "shaders already compiled with glslc; empty compiles them here")
+if(NOT PS2_SPV_DIR)
+  find_program(GLSLC glslc REQUIRED)
+endif()
 set(SHADER_OUT "${CMAKE_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${SHADER_OUT}")
 set(SPV_FILES)
 foreach(SH gs.vert gs.frag gs_zcopy.frag colclip.frag present.vert present.frag)
+  if(PS2_SPV_DIR)
+    set(SHADER_COMMAND ${CMAKE_COMMAND} -E copy "${PS2_SPV_DIR}/${SH}.spv" "${SHADER_OUT}/${SH}.spv")
+  else()
+    set(SHADER_COMMAND "${GLSLC}" -O "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${SH}" -o "${SHADER_OUT}/${SH}.spv")
+  endif()
   add_custom_command(
     OUTPUT "${SHADER_OUT}/${SH}.spv"
-    COMMAND "${GLSLC}" -O "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${SH}"
-            -o "${SHADER_OUT}/${SH}.spv"
+    COMMAND ${SHADER_COMMAND}
     DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/shaders/${SH}"
     COMMENT "glslc ${SH}")
   list(APPEND SPV_FILES "${SHADER_OUT}/${SH}.spv")

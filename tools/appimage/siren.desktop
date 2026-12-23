@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Siren Recomp
+Comment=Forbidden Siren (PAL España) recompilado para PC
+Exec=siren
+Icon=siren
+Categories=Game;
+Terminal=false

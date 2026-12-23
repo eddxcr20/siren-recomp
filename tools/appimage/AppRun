@@ -1,0 +1,19 @@
+#!/bin/sh
+aqui="$(dirname "$(readlink -f "$0")")"
+datos="${XDG_DATA_HOME:-$HOME/.local/share}/siren-recomp"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/siren-recomp"
+mkdir -p "$datos" "$cache" && cd "$datos" || exit 1
+
+export PS2_SHARE_DIR="$aqui/usr/share/siren"
+export PS2_PYTHON="$aqui/usr/python/bin/python3"
+export PS2_CC="$aqui/usr/bin/siren-cc"
+export PS2_CC_FLAGS="-target x86_64-linux-gnu.2.28 -mcpu=x86_64_v2 -fno-sanitize=undefined -g0"
+export ZIG_GLOBAL_CACHE_DIR="$cache/zig" ZIG_LOCAL_CACHE_DIR="$cache/zig"
+export PS2_PIPELINE_CACHE="$cache/siren_pipelines"
+export PS2_UI_FONT="${PS2_UI_FONT:-$PS2_SHARE_DIR/fonts/NotoSans-Regular.ttf}"
+export PS2_UI_SERIF_FONT="${PS2_UI_SERIF_FONT:-$PS2_SHARE_DIR/fonts/NotoSerif-Regular.ttf}"
+export PS2_SUBS_FONT="${PS2_SUBS_FONT:-$PS2_SHARE_DIR/fonts/NotoSans-Bold.ttf}"
+export PS2_SETTINGS_FILE="${PS2_SETTINGS_FILE:-$datos/siren_settings.ini}"
+export PS2_SAVE_DIR="${PS2_SAVE_DIR:-$datos/saves}"
+export VK_ADD_DRIVER_FILES="$aqui/usr/lib/lvp/lvp_icd.json${VK_ADD_DRIVER_FILES:+:$VK_ADD_DRIVER_FILES}"
+exec "$aqui/usr/bin/siren" "$@"

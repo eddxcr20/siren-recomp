@@ -226,6 +226,7 @@ const char *const ps2_lang_es[S_COUNT] = {
     [S_JP_NAME] = "SIREN, Japón",
     [S_JP_CHOOSE] = "Elige la imagen del disco de SIREN (Japón).",
     [S_SPANISH_NOTE] = "El juego se juega tal como salió en España. Elige Japonés para las voces originales con el texto en español.",
+    [S_SUBS_BUILTIN] = "Los que trae el port",
     [S_SUBS_FILE] = "Archivo de subtítulos",
     [S_NONE] = "Ninguno",
     [S_SUBS_FILE_HELP] = "La transcripción del doblaje español que viene con el proyecto, sincronizada con las voces japonesas y corregida de oído.",

@@ -232,6 +232,7 @@ extern "C" {
     X(JP_CHOOSE) \
     X(SPANISH_NOTE) \
     X(SUBS_FILE) \
+    X(SUBS_BUILTIN) \
     X(NONE) \
     X(SUBS_FILE_HELP) \
     X(LINES) \

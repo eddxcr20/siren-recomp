@@ -41,7 +41,7 @@ GAME_IMAGE = "ps2_image.bin"
 GAME_HEADERS = ("ps2_runtime.h", "ps2_mmi.h", "ps2_vu0.h", "ps2_vu_exec.h", "ps2_vu_recomp.h", "ps2_game.h")
 GAME_FLAGS = ("-std=gnu23", "-fPIC", "-fvisibility=hidden", "-fno-strict-aliasing", "-fwrapv", "-frounding-math", "-w")
 CODE_FLAGS = ("-O1", "-DPS2_GENERATED_CODE=1")
-LINK_FLAGS = ("-shared", "-nostdlib", "-Wl,-Bsymbolic")
+LINK_FLAGS = ("-shared", "-nostdlib", "-Wl,-Bsymbolic", "-s")
 OVERLAY_STAGES = 32
 VU1_COST = 1
 PER_FILE = 50
@@ -317,8 +317,20 @@ def prepare_game(elf: bytes, dest: Path, log: Path, report) -> bool:
         report(1.0, "El juego ya está preparado")
         return False
     (dest / (GAME_LIB + ".id")).unlink(missing_ok=True)
-    report(0.0, "Traduciendo el código del juego")
-    recompile(elf, dest, log)
+    finished = threading.Event()
+    start = time.monotonic()
+
+    def tick() -> None:
+        while not finished.is_set():
+            report(0.0, f"Traduciendo el código del juego ({time.monotonic() - start:.0f} s)")
+            finished.wait(1.0)
+    ticker = threading.Thread(target=tick, daemon=True)
+    ticker.start()
+    try:
+        recompile(elf, dest, log)
+    finally:
+        finished.set()
+        ticker.join()
     report(RECOMPILE_SHARE, "Compilando el juego")
     compile_game(dest, lambda f: report(RECOMPILE_SHARE + (1 - RECOMPILE_SHARE) * f, "Compilando el juego"))
     return True
@@ -533,6 +545,7 @@ def launcher_main(argv: list[str]) -> int:
     parser.add_argument("--salida", type=Path, required=True)
     args = parser.parse_args(argv)
     signal.signal(signal.SIGTERM, lambda *_: os._exit(143))
+    os.nice(10)
     try:
         prepare(args.es, args.jp, args.overlay, args.salida.resolve())
     except PortError as e:
