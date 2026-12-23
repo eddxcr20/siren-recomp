@@ -18,6 +18,10 @@ sonido, acepta control, guarda en la tarjeta de memoria y el escenario 01 se
 puede jugar de principio a fin. No está terminado: espera fallos gráficos y
 usa tu criterio antes de confiarle una partida larga.
 
+Solo se ha probado con una GPU NVIDIA (RTX 4060) y dibujando con la CPU
+(lavapipe). En GPU AMD e Intel no se ha probado todavía: si tienes una, cuenta
+cómo te va en un issue.
+
 Hoja de ruta:
 
 - [x] **F0 Viabilidad**: herramientas de referencia, cobertura del
