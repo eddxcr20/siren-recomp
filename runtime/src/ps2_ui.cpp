@@ -3,6 +3,7 @@
 #include "ps2_launcher_media.h"
 #include "ps2_settings.h"
 #include "ps2_subs.h"
+#include "ps2_vfs.h"
 
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -42,7 +43,21 @@ int g_ctrl_tab = CTRL_KEYBOARD;
 
 std::atomic<int> g_launch{PS2_LAUNCH_OFF};
 bool g_launch_wanted, g_launch_focus;
-ps2_launcher_info g_launch_info;
+
+struct DiscCheck { char path[PS2_PATH_MAX]; int rc = 1; char serial[16]; };
+DiscCheck g_es_check, g_jp_check;
+char g_ovl_key[3 * PS2_PATH_MAX + 16];
+bool g_ovl_ok;
+int g_build_seen = PS2_BUILD_IDLE;
+const char *const ES_SERIAL = "SCES_523.30";
+const char *const JP_SERIAL = "SCPS_150.53";
+
+enum { PICK_ES = 1, PICK_JP = 2 };
+std::atomic<int> g_pick_ready{0};
+std::atomic<int> g_pick_target{0};
+char g_pick_path[PS2_PATH_MAX];
+bool g_pick_open;
+char g_pick_error[256];
 
 const char *g_help_title, *g_help;
 bool g_sub_preview;
@@ -1081,6 +1096,76 @@ void page_controls() {
     ImGui::Dummy(ImVec2(0.0f, em()));
 }
 
+const char *base_name(const char *path) {
+    const char *slash = std::strrchr(path, '/');
+    const char *back = std::strrchr(path, '\\');
+    if (back > slash) slash = back;
+    return slash ? slash + 1 : path;
+}
+
+void check_disc(DiscCheck &c, const char *path) {
+    if (c.rc != 1 && !strcmp(c.path, path)) return;
+    snprintf(c.path, sizeof c.path, "%s", path);
+    c.serial[0] = 0;
+    c.rc = path[0] ? ps2_disc_identify(path, c.serial, sizeof c.serial) : -1;
+}
+
+bool es_ok() { return g_es_check.rc == -2 || (g_es_check.rc == 0 && !strcmp(g_es_check.serial, ES_SERIAL)); }
+bool es_is_image() { return g_es_check.rc == 0; }
+bool jp_ok() { return g_jp_check.rc == 0 && !strcmp(g_jp_check.serial, JP_SERIAL); }
+bool japanese() { return ps2_cfg.voices == PS2_VOICES_JAPANESE; }
+
+void refresh_checks() {
+    check_disc(g_es_check, ps2_cfg.es_disc);
+    check_disc(g_jp_check, ps2_cfg.jp_disc);
+    const int build = ps2_lmedia_build_status(nullptr, 0, nullptr);
+    char key[sizeof g_ovl_key];
+    snprintf(key, sizeof key, "%s|%s|%s", ps2_cfg.es_disc, ps2_cfg.jp_disc, ps2_settings_overlay_path());
+    if (strcmp(key, g_ovl_key) || (build == PS2_BUILD_DONE && g_build_seen != PS2_BUILD_DONE)) {
+        snprintf(g_ovl_key, sizeof g_ovl_key, "%s", key);
+        g_ovl_ok = es_is_image() && jp_ok()
+                && ps2_vfs_overlay_matches(ps2_settings_overlay_path(), ps2_cfg.es_disc, ps2_cfg.jp_disc);
+    }
+    g_build_seen = build;
+}
+
+void SDLCALL pick_done(void *userdata, const char *const *files, int filter) {
+    (void)filter;
+    if (files && files[0]) {
+        snprintf(g_pick_path, sizeof g_pick_path, "%s", files[0]);
+        g_pick_target.store((int)(intptr_t)userdata);
+        g_pick_ready.store(1);
+        return;
+    }
+    if (!files) snprintf(g_pick_error, sizeof g_pick_error, "The file dialog failed: %s", SDL_GetError());
+    g_pick_ready.store(2);
+}
+
+void browse(int target, const char *current) {
+    static const SDL_DialogFileFilter FILTERS[] = {
+        { "PlayStation 2 disc images", "iso;img;bin" }, { "All files", "*" },
+    };
+    g_pick_open = true;
+    g_pick_error[0] = 0;
+    SDL_ShowOpenFileDialog(pick_done, (void *)(intptr_t)target, g_window, FILTERS, 2,
+                           current[0] ? current : nullptr, false);
+}
+
+void poll_pick() {
+    const int r = g_pick_ready.exchange(0);
+    if (!r) return;
+    g_pick_open = false;
+    if (r != 1) return;
+    const int target = g_pick_target.load();
+    ps2_settings_set_path(target == PICK_ES ? ps2_cfg.es_disc : ps2_cfg.jp_disc, g_pick_path);
+    changed(0);
+    ps2_log("launcher: %s disc set to '%s'", target == PICK_ES ? "Spanish" : "Japanese", g_pick_path);
+    if (target == PICK_ES) {
+        ps2_lmedia_stop();
+        ps2_lmedia_start(ps2_cfg.es_disc);
+    }
+}
+
 void info_row(const char *label, const char *value, const char *tip) {
     row(label, tip, [&](float cw) {
         ImGui::PushStyleColor(ImGuiCol_Text, MUTED);
@@ -1094,19 +1179,125 @@ void info_row(const char *label, const char *value, const char *tip) {
     }, ImGui::GetContentRegionAvail().x * 0.62f);
 }
 
+const ImVec4 GOOD(0.56f, 0.80f, 0.56f, 1.0f);
+
+void status_line(bool good, const char *text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, good ? GOOD : WARN);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+    ImGui::Dummy(ImVec2(0.0f, em() * 0.3f));
+}
+
+void path_row(const char *label, const char *help, const char *path, int target) {
+    row(label, help, [&](float cw) {
+        const float bw = em() * 6.0f, fh = ImGui::GetFrameHeight();
+        const float room = cw - bw - em() * 0.8f;
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const char *shown = path[0] ? base_name(path) : "None chosen";
+        const float tw = ImGui::CalcTextSize(shown).x;
+        ImGui::GetWindowDrawList()->PushClipRect(p, ImVec2(p.x + room, p.y + fh), true);
+        ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + std::fmax(0.0f, room - tw), p.y + (fh - ImGui::GetTextLineHeight()) * 0.5f),
+                                            u32(path[0] ? TEXT : MUTED), shown);
+        ImGui::GetWindowDrawList()->PopClipRect();
+        ImGui::SetCursorScreenPos(ImVec2(p.x + cw - bw, p.y));
+        if (g_pick_open) ImGui::BeginDisabled();
+        const bool pressed = ImGui::Button("Browse\xE2\x80\xA6", ImVec2(bw, 0.0f));
+        if (g_pick_open) ImGui::EndDisabled();
+        if (path[0]) ImGui::SetItemTooltip("%s", path);
+        if (pressed) browse(target, path);
+        return pressed;
+    }, ImGui::GetContentRegionAvail().x * 0.62f);
+}
+
+void disc_status(const DiscCheck &c, const char *want, const char *name, const char *choose) {
+    char text[256];
+    if (!c.path[0]) {
+        status_line(false, choose);
+    } else if (c.rc == 0 && !strcmp(c.serial, want)) {
+        snprintf(text, sizeof text, "%s (%s).", name, c.serial);
+        status_line(true, text);
+    } else if (c.rc == 0) {
+        snprintf(text, sizeof text, "This disc is %s, not %s (%s).", c.serial, name, want);
+        status_line(false, text);
+    } else if (c.rc == -2) {
+        status_line(!strcmp(want, ES_SERIAL), !strcmp(want, ES_SERIAL)
+                    ? "An extracted copy of the disc (a folder)."
+                    : "This is a folder; choose the disc image (.iso).");
+    } else if (c.rc == -1) {
+        status_line(false, "The file is not there any more.");
+    } else {
+        status_line(false, "This is not a PlayStation 2 disc image.");
+    }
+}
+
+void overlay_status() {
+    char line[256];
+    float progress = 0.0f;
+    const int build = ps2_lmedia_build_status(line, sizeof line, &progress);
+    if (build == PS2_BUILD_RUNNING) {
+        char overlay[64];
+        snprintf(overlay, sizeof overlay, "Preparing the Japanese voices  %.0f%%", (double)(progress * 100.0f));
+        ImGui::ProgressBar(progress, ImVec2(-FLT_MIN, 0.0f), overlay);
+        muted_wrapped(line);
+        return;
+    }
+    if (g_ovl_ok) {
+        char text[PS2_PATH_MAX + 64];
+        snprintf(text, sizeof text, "Ready: %s", base_name(ps2_settings_overlay_path()));
+        status_line(true, text);
+        return;
+    }
+    if (build == PS2_BUILD_FAILED) status_line(false, line);
+    if (!es_is_image()) {
+        status_line(false, "The Japanese voices need the Spanish disc as an image (.iso), not a folder.");
+        return;
+    }
+    if (!jp_ok()) return;
+    muted_wrapped("Not prepared for these discs yet. Preparing reads both discs once and writes a small "
+                  "file (about 11 MB) that says which bytes come from each; it takes about three minutes.");
+    if (ImGui::Button("Prepare the Japanese voices"))
+        ps2_lmedia_build_overlay(ps2_cfg.es_disc, ps2_cfg.jp_disc, ps2_settings_overlay_path());
+}
+
 void page_game() {
-    const ps2_launcher_info &in = g_launch_info;
     page_title("Game files");
-    section("DISCS", nullptr, true);
-    info_row("Spanish disc", in.disc ? in.disc : "not given (--disc)",
-             "Forbidden Siren, PAL Spain (SCES-52330). The game runs from this disc; neither disc is changed.");
-    info_row("Japanese disc", in.jp_disc ? in.jp_disc : "not used",
-             "SIREN, Japan (SCPS-15053). With the overlay, the Japanese voices are read from it.");
-    info_row("Undub overlay", in.undub ? in.undub : "not used",
-             "Written by tools/overlay.py build: which bytes of the undub come from each disc.");
+    section("SPANISH DISC", nullptr, true);
+    path_row("Disc image",
+             "Forbidden Siren for PlayStation 2, PAL Spain (SCES-52330). The game always runs from "
+             "this disc; it is only read.",
+             ps2_cfg.es_disc, PICK_ES);
+    disc_status(g_es_check, ES_SERIAL, "Forbidden Siren, PAL Spain",
+                "Choose the disc image of Forbidden Siren (PAL Spain).");
+    if (g_pick_error[0]) status_line(false, g_pick_error);
+
+    section("VOICES");
+    const float gap = em() * 0.6f;
+    const float w = (ImGui::GetContentRegionAvail().x - gap) / 2.0f;
+    if (card("Spanish", "The PAL release's own dub", !japanese(), ImVec2(w, em() * 3.3f))) {
+        ps2_cfg.voices = PS2_VOICES_SPANISH;
+        changed(0);
+    }
+    ImGui::SameLine(0.0f, gap);
+    if (card("Japanese", "From SIREN (Japan): needs that disc", japanese(), ImVec2(w, em() * 3.3f))) {
+        ps2_cfg.voices = PS2_VOICES_JAPANESE;
+        changed(0);
+    }
+    ImGui::Dummy(ImVec2(0.0f, em() * 0.3f));
+    if (japanese()) {
+        path_row("Japanese disc",
+                 "SIREN for PlayStation 2, Japan (SCPS-15053). The voices of the movies, cutscenes "
+                 "and characters are read from it while you play; it is only read.",
+                 ps2_cfg.jp_disc, PICK_JP);
+        disc_status(g_jp_check, JP_SERIAL, "SIREN, Japan", "Choose the disc image of SIREN (Japan).");
+        overlay_status();
+    } else {
+        muted_wrapped("The game plays exactly as released in Spain. Choose Japanese for the original "
+                      "voices with the Spanish text kept.");
+    }
+
     section("SUBTITLES");
-    info_row("Subtitle file", in.subs ? in.subs : "not used",
-             "Written by tools/subtitles.py build from the Spanish dub, timed to the Japanese voices.");
+    info_row("Subtitle file", ps2_cfg.subs_file[0] ? ps2_cfg.subs_file : "None",
+             "Written by tools/subtitles.py build from the Spanish dub and timed to the Japanese voices.");
     if (ps2_subs_enabled()) {
         char lines[64];
         snprintf(lines, sizeof lines, "%zu", ps2_subs_line_count());
@@ -1117,8 +1308,22 @@ void page_game() {
     const char *saves = getenv("PS2_SAVE_DIR");
     info_row("Memory card", saves && *saves ? saves : "saves/ in the working folder",
              "The memory card file. PS2_SAVE_DIR keeps it elsewhere.");
-    ImGui::Dummy(ImVec2(0.0f, em() * 0.6f));
-    muted_wrapped("These come from the command line; see the README.");
+    ImGui::Dummy(ImVec2(0.0f, em()));
+}
+
+const char *play_blocker() {
+    static char text[96];
+    if (!ps2_cfg.es_disc[0]) return "Choose the Spanish disc in Game files.";
+    if (!es_ok()) return "The Spanish disc is not Forbidden Siren (PAL Spain): see Game files.";
+    if (!japanese()) return nullptr;
+    if (!es_is_image()) return "The Japanese voices need the Spanish disc as an image: see Game files.";
+    if (!jp_ok()) return "Choose the Japanese disc in Game files.";
+    float progress = 0.0f;
+    if (ps2_lmedia_build_status(nullptr, 0, &progress) == PS2_BUILD_RUNNING) {
+        snprintf(text, sizeof text, "Preparing the Japanese voices\xE2\x80\xA6 %.0f%%", (double)(progress * 100.0f));
+        return text;
+    }
+    return nullptr;
 }
 
 void subtitle_sample(ImDrawList *dl, ImVec2 p, float w, float h) {
@@ -1303,7 +1508,7 @@ void page_play(ImVec2 a, ImVec2 b) {
     }
     char tag[128];
     snprintf(tag, sizeof tag, "Static recompilation for PC%s%s",
-             g_launch_info.undub ? "   \xC2\xB7   Japanese voices" : "",
+             japanese() ? "   \xC2\xB7   Japanese voices" : "",
              ps2_subs_enabled() ? "   \xC2\xB7   Spanish subtitles" : "");
     dl->AddText(ImVec2(left, y), u32(MUTED), tag);
     y += em() * 2.4f;
@@ -1311,7 +1516,7 @@ void page_play(ImVec2 a, ImVec2 b) {
     dl->AddText(nullptr, 0.0f, ImVec2(left, y), u32(TEXT, 0.92f), SYNOPSIS, nullptr, wrap);
 
     char voices[32], subs[48], display[96], render[48], pad[96];
-    snprintf(voices, sizeof voices, "%s", g_launch_info.undub ? "Japanese" : "Spanish");
+    snprintf(voices, sizeof voices, "%s", japanese() ? "Japanese" : "Spanish");
     if (!ps2_subs_enabled()) snprintf(subs, sizeof subs, "None");
     else if (!ps2_cfg.subs_on) snprintf(subs, sizeof subs, "Off");
     else snprintf(subs, sizeof subs, "Spanish, %.0f%%", (double)(ps2_cfg.subs_scale * 100.0f));
@@ -1346,18 +1551,32 @@ void play_bar(ImVec2 b, bool launcher) {
         g_launch.store(PS2_LAUNCH_QUIT);
         ps2_log("launcher: quit");
     }
+    const char *blocked = launcher ? play_blocker() : nullptr;
+    const bool prepare = launcher && !blocked && japanese() && !g_ovl_ok;
+    if (blocked) {
+        const float tw = ImGui::CalcTextSize(blocked).x;
+        ImGui::GetWindowDrawList()->AddText(ImVec2(x - qw - em() * 1.8f - tw, y + (bh - ImGui::GetTextLineHeight()) * 0.5f),
+                                            u32(WARN), blocked);
+    }
     ImGui::SetCursorScreenPos(ImVec2(x, y));
     if (launcher && g_launch_focus) {
         ImGui::SetKeyboardFocusHere();
         g_launch_focus = false;
     }
-    bool play = primary_button(launcher ? "Play" : "Resume", ImVec2(bw, bh));
+    if (blocked) ImGui::BeginDisabled();
+    bool play = primary_button(!launcher ? "Resume" : prepare ? "Prepare voices" : "Play", ImVec2(bw, bh));
+    if (blocked) ImGui::EndDisabled();
     static int frames;
     const char *autoplay = getenv("PS2_LAUNCHER_PLAY");
-    if (launcher && autoplay && ++frames == atoi(autoplay)) play = true;
+    if (launcher && autoplay && ++frames >= atoi(autoplay) && !blocked && ps2_lmedia_build_status(nullptr, 0, nullptr) != PS2_BUILD_FAILED) play = true;
     if (!play) return;
     if (!launcher) {
         ps2_ui_set_visible(0);
+        return;
+    }
+    if (prepare) {
+        ps2_lmedia_build_overlay(ps2_cfg.es_disc, ps2_cfg.jp_disc, ps2_settings_overlay_path());
+        g_page = PAGE_GAME;
         return;
     }
     if (ps2_settings_save_pending()) ps2_settings_save();
@@ -1412,6 +1631,8 @@ void shell(bool launcher, ImVec2 pos, ImVec2 size) {
 }
 
 void draw_launcher() {
+    poll_pick();
+    refresh_checks();
     poll_media();
     const ImGuiViewport *vp = ImGui::GetMainViewport();
     shell(true, vp->WorkPos, vp->WorkSize);
@@ -1620,10 +1841,7 @@ void ps2_ui_shutdown(void) {
 
 int ps2_ui_visible(void) { return g_init && g_visible; }
 
-void ps2_ui_launcher_request(const ps2_launcher_info *info) {
-    g_launch_info = *info;
-    g_launch_wanted = true;
-}
+void ps2_ui_launcher_request(void) { g_launch_wanted = true; }
 
 int ps2_ui_launcher_state(void) { return g_launch.load(); }
 

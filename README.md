@@ -91,11 +91,17 @@ cd work/runtime-build
 
 ### Japanese voices
 
-With your copy of SIREN (Japan, SCPS-15053) as well, the port can play with
-the Japanese voices and keep the Spanish text. Neither ISO is changed or
-copied: `tools/overlay.py` writes a small overlay (about 11 MB, three
-minutes) that says which bytes of the undub come from each disc, and the port
-reads both discs through it.
+The port plays the PAL Spain release as it is by default. With your copy of
+SIREN (Japan, SCPS-15053) as well, it can play with the Japanese voices and
+keep the Spanish text. Neither ISO is changed or copied: `tools/overlay.py`
+writes a small overlay (about 11 MB, three minutes) that says which bytes of
+the undub come from each disc, and the port reads both discs through it.
+
+In the launcher, open **Game files**, pick **Japanese** under Voices, choose
+the Japanese disc and press **Prepare the Japanese voices** (or **Prepare
+voices** where Play was): it runs that build with `python3` and keeps the
+overlay as `undub.ovl` next to the settings file. By hand, and to start
+without the launcher:
 
 ```sh
 cd tools
@@ -166,8 +172,10 @@ corrected.
 ### Launcher and in game
 
 - The port opens on a launcher: **Play**, and pages for graphics, subtitles
-  (on or off, and their size), keyboard and controller bindings, dead zones
-  and the game files in use. Settings apply as they change and are kept in
+  (on or off, and their size), keyboard and controller bindings, dead zones,
+  and the game files: the discs (chosen with the system's file dialog and
+  checked by their serial) and Spanish or Japanese voices. Command-line
+  paths take the place of the saved ones. Settings apply as they change and are kept in
   `siren_settings.ini` next to the executable (`PS2_SETTINGS_FILE` keeps
   them elsewhere). If `ffmpeg` is installed, the launcher shows the title
   logo and the attract-mode demos from your disc behind it; nothing is

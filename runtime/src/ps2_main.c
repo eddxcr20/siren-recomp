@@ -332,6 +332,29 @@ static LONG WINAPI ps2_crash_filter(EXCEPTION_POINTERS *ep) {
 }
 #endif
 
+static int open_disc(int required) {
+    const ps2_settings *c = &ps2_cfg;
+    int japanese = c->voices == PS2_VOICES_JAPANESE;
+    if (japanese && !required
+        && !ps2_vfs_overlay_matches(ps2_settings_overlay_path(), c->es_disc, c->jp_disc)) {
+        ps2_log("warning: the Japanese voices are not ready for these discs (no matching "
+                "overlay at '%s'); playing with the Spanish voices", ps2_settings_overlay_path());
+        japanese = 0;
+    }
+    if (japanese) ps2_vfs_set_overlay(ps2_settings_overlay_path(), c->jp_disc);
+    if (!c->es_disc[0]) {
+        ps2_log("warning: no disc given; CDVD requests will fail");
+        return 0;
+    }
+    if (ps2_vfs_open(c->es_disc) == 0) return 0;
+    if (japanese) {
+        ps2_log("error: the disc and the undub overlay could not be opened");
+        return -1;
+    }
+    ps2_log("warning: no disc at '%s'; CDVD requests will fail", c->es_disc);
+    return 0;
+}
+
 static int dump_disc_sectors(const char *spec) {
     unsigned long lba, count;
     char *end;
@@ -579,30 +602,31 @@ int main(int argc, char **argv) {
     ps2_gfxq_init();
     ps2_build_dispatch();
     if (load_image(dir) != 0) return 1;
-    if (undub || jp_disc) {
-        if (!undub || !jp_disc || !disc) {
-            fprintf(stderr, "--undub and --jp-disc go together, with --disc\n");
-            return 1;
-        }
-        ps2_vfs_set_overlay(undub, jp_disc);
+    if ((undub || jp_disc) && (!undub || !jp_disc)) {
+        fprintf(stderr, "--undub and --jp-disc go together\n");
+        return 1;
     }
-    if (disc && ps2_vfs_open(disc) != 0) {
-        if (undub) {
-            ps2_log("error: the disc and the undub overlay could not be opened");
-            return 1;
-        }
-        ps2_log("warning: no disc at '%s'; CDVD requests will fail", disc);
-    }
-    if (read_sectors) return dump_disc_sectors(read_sectors);
-    if (subs && ps2_subs_load(subs) != 0) return 1;
     ps2_settings_load();
+    if (disc) ps2_settings_set_path(ps2_cfg.es_disc, disc);
+    if (jp_disc) ps2_settings_set_path(ps2_cfg.jp_disc, jp_disc);
+    if (undub) {
+        ps2_settings_set_path(ps2_cfg.overlay, undub);
+        ps2_cfg.voices = PS2_VOICES_JAPANESE;
+    }
+    if (subs) ps2_settings_set_path(ps2_cfg.subs_file, subs);
+    if (ps2_cfg.subs_file[0] && ps2_subs_load(ps2_cfg.subs_file) != 0) {
+        if (subs) return 1;
+        ps2_log("warning: the subtitle file in the settings could not be loaded");
+    }
     ps2_video_hidden(want_hidden);
-    want_launcher = want_launcher && want_video && !want_hidden && !max_vblanks
+    want_launcher = want_launcher && want_video && !want_hidden && !max_vblanks && !read_sectors
                  && !getenv("PS2_PAD_SCRIPT") && !getenv("PS2_PAD_PLAY");
-    if (want_launcher) {
-        ps2_launcher_info li = { disc, jp_disc, undub, subs };
-        ps2_ui_launcher_request(&li);
-        ps2_lmedia_start();
+    if (!want_launcher) {
+        if (open_disc(undub != NULL) != 0) return 1;
+        if (read_sectors) return dump_disc_sectors(read_sectors);
+    } else {
+        ps2_ui_launcher_request();
+        ps2_lmedia_start(ps2_cfg.es_disc);
     }
     if (want_video && ps2_video_init("Forbidden Siren", 640, 448) != 0) {
         ps2_log("warning: no video output; running headless");
@@ -612,10 +636,16 @@ int main(int argc, char **argv) {
     if (want_launcher) {
         while (ps2_ui_launcher_active() && !ps2_vk_closed()) usleep(10000);
         ps2_lmedia_stop();
+        ps2_lmedia_build_cancel();
         if (ps2_ui_launcher_state() == PS2_LAUNCH_QUIT || ps2_vk_closed()) {
             ps2_log("launcher: closed without starting the game");
             if (want_video) ps2_video_shutdown();
             return 0;
+        }
+        if (open_disc(ps2_ui_launcher_state() == PS2_LAUNCH_PLAY
+                      && ps2_cfg.voices == PS2_VOICES_JAPANESE) != 0) {
+            if (want_video) ps2_video_shutdown();
+            return 1;
         }
     }
     ps2_kernel_init();

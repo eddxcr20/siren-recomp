@@ -2,15 +2,19 @@
 #include "ps2_launcher_media.h"
 #include "ps2_vfs.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #ifdef _WIN32
 
-void ps2_lmedia_start(void) {}
+void ps2_lmedia_start(const char *es_disc) {}
 void ps2_lmedia_stop(void) {}
 int  ps2_lmedia_take_frame(uint8_t *rgba, unsigned *serial, float *fade) { return 0; }
 int  ps2_lmedia_take_logo(uint8_t **rgba, int *w, int *h) { return 0; }
+int  ps2_lmedia_build_overlay(const char *es_disc, const char *jp_disc, const char *out) { return -1; }
+int  ps2_lmedia_build_status(char *line, size_t cap, float *progress) { return PS2_BUILD_IDLE; }
+void ps2_lmedia_build_cancel(void) {}
 
 #else
 
@@ -25,12 +29,18 @@ int  ps2_lmedia_take_logo(uint8_t **rgba, int *w, int *h) { return 0; }
 
 extern char **environ;
 
+#ifndef PS2_TOOLS_DIR
+#define PS2_TOOLS_DIR "tools"
+#endif
+
 #define FRAME_BYTES ((size_t)PS2_LMEDIA_W * PS2_LMEDIA_H * 4u)
 #define FEED_SECTORS 32u
 #define FRAME_NS 40000000ull
 #define FADE_FRAMES 25.0f
+#define BUILD_STAGES 32.0f
 
 typedef struct {
+    const char *disc;
     u32 lba, size;
     int fd;
 } feed_job;
@@ -40,11 +50,21 @@ static int media_live;
 static volatile int media_stop;
 static pthread_mutex_t media_lock = PTHREAD_MUTEX_INITIALIZER;
 static pid_t media_child = -1;
+static char media_disc[1024];
 static u8 *front;
 static unsigned front_serial;
 static float front_fade;
 static u8 *logo;
 static int logo_w, logo_h;
+
+static pthread_t build_thread;
+static int build_live;
+static pthread_mutex_t build_lock = PTHREAD_MUTEX_INITIALIZER;
+static pid_t build_child = -1;
+static int build_state = PS2_BUILD_IDLE;
+static char build_line[256];
+static float build_progress;
+static char build_es[1024], build_jp[1024], build_out[1024];
 
 static u64 mono_ns(void) {
     struct timespec ts;
@@ -83,21 +103,28 @@ static size_t read_full(int fd, u8 *p, size_t n) {
     return got;
 }
 
+static int read_disc(FILE *fp, u32 lba, u32 sectors, u8 *dst) {
+    if (fseeko(fp, (off_t)lba * PS2_VFS_SECTOR, SEEK_SET) != 0) return -1;
+    return fread(dst, PS2_VFS_SECTOR, sectors, fp) == sectors ? 0 : -1;
+}
+
 static void *feed_main(void *arg) {
     feed_job *job = (feed_job *)arg;
     sigset_t block;
+    FILE *fp = fopen(job->disc, "rb");
     u8 *buf = (u8 *)malloc((size_t)FEED_SECTORS * PS2_VFS_SECTOR);
     u32 sectors = (job->size + PS2_VFS_SECTOR - 1u) / PS2_VFS_SECTOR;
     sigemptyset(&block);
     sigaddset(&block, SIGPIPE);
     pthread_sigmask(SIG_BLOCK, &block, NULL);
-    for (u32 k = 0; buf && k < sectors && !media_stop; k += FEED_SECTORS) {
+    for (u32 k = 0; fp && buf && k < sectors && !media_stop; k += FEED_SECTORS) {
         u32 n = sectors - k < FEED_SECTORS ? sectors - k : FEED_SECTORS;
         size_t len = (size_t)n * PS2_VFS_SECTOR;
         if (k + n == sectors) len -= (size_t)sectors * PS2_VFS_SECTOR - job->size;
-        if (ps2_vfs_read_sectors(job->lba + k, n, buf) < 0) break;
+        if (read_disc(fp, job->lba + k, n, buf) != 0) break;
         if (write_all(job->fd, buf, len) != 0) break;
     }
+    if (fp) fclose(fp);
     free(buf);
     close(job->fd);
     return NULL;
@@ -110,58 +137,62 @@ static int cloexec_pipe(int fd[2]) {
     return 0;
 }
 
-static int spawn_decoder(char *const argv[], int *to_child, int *from_child) {
-    int in[2], out[2], r;
-    pid_t pid;
+static int spawn(const char *prog, char *const argv[], int *to_child, int *from_child, pid_t *pid,
+                 int merge_stderr) {
+    int in[2] = { -1, -1 }, out[2], r;
     posix_spawn_file_actions_t fa;
-    if (cloexec_pipe(in) != 0) return -1;
+    if (to_child && cloexec_pipe(in) != 0) return -1;
     if (cloexec_pipe(out) != 0) {
-        close(in[0]);
-        close(in[1]);
+        if (to_child) {
+            close(in[0]);
+            close(in[1]);
+        }
         return -1;
     }
     posix_spawn_file_actions_init(&fa);
-    posix_spawn_file_actions_adddup2(&fa, in[0], 0);
+    if (to_child) posix_spawn_file_actions_adddup2(&fa, in[0], 0);
+    else posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_adddup2(&fa, out[1], 1);
-    posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
-    r = posix_spawnp(&pid, "ffmpeg", &fa, NULL, argv, environ);
+    if (merge_stderr) posix_spawn_file_actions_adddup2(&fa, out[1], 2);
+    else posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
+    r = posix_spawnp(pid, prog, &fa, NULL, argv, environ);
     posix_spawn_file_actions_destroy(&fa);
-    close(in[0]);
+    if (to_child) close(in[0]);
     close(out[1]);
     if (r != 0) {
-        close(in[1]);
+        if (to_child) close(in[1]);
         close(out[0]);
         return -1;
     }
-    pthread_mutex_lock(&media_lock);
-    media_child = pid;
-    pthread_mutex_unlock(&media_lock);
-    *to_child = in[1];
+    if (to_child) *to_child = in[1];
     *from_child = out[0];
     return 0;
 }
 
-static void reap_decoder(void) {
+static void reap(pthread_mutex_t *lock, pid_t *slot, int *status) {
     pid_t pid;
-    pthread_mutex_lock(&media_lock);
-    pid = media_child;
-    media_child = -1;
-    pthread_mutex_unlock(&media_lock);
-    if (pid <= 0) return;
-    kill(pid, SIGTERM);
-    while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+    int st = -1;
+    pthread_mutex_lock(lock);
+    pid = *slot;
+    *slot = -1;
+    pthread_mutex_unlock(lock);
+    if (pid > 0)
+        while (waitpid(pid, &st, 0) < 0 && errno == EINTR) {}
+    if (status) *status = st;
 }
 
 typedef int (*frame_sink)(const u8 *rgba, u32 index);
 
-static int decode(const char *name, const char *seek, u32 max_frames, frame_sink sink) {
+static int decode(const u8 *tbl, const char *name, const char *seek, u32 max_frames, frame_sink sink) {
     char *argv[32];
     int argc = 0, to_child, from_child;
-    u32 lba, size, frames = 0;
+    u32 frames = 0;
+    pid_t pid;
     pthread_t feeder;
     feed_job job;
     u8 *frame;
-    if (ps2_vfs_siren_tbl_find(name, &lba, &size) != 0) {
+    job.disc = media_disc;
+    if (ps2_siren_tbl_lookup(tbl, name, &job.lba, &job.size) != 0) {
         ps2_log("launcher: %s is not in SIREN.TBL", name);
         return -1;
     }
@@ -187,14 +218,16 @@ static int decode(const char *name, const char *seek, u32 max_frames, frame_sink
     argv[argc++] = "rgba";
     argv[argc++] = "pipe:1";
     argv[argc] = NULL;
-    if (spawn_decoder(argv, &to_child, &from_child) != 0) return -2;
-    job.lba = lba;
-    job.size = size;
+    if (spawn("ffmpeg", argv, &to_child, &from_child, &pid, 0) != 0) return -2;
+    pthread_mutex_lock(&media_lock);
+    media_child = pid;
+    pthread_mutex_unlock(&media_lock);
     job.fd = to_child;
     if (pthread_create(&feeder, NULL, feed_main, &job) != 0) {
         close(to_child);
         close(from_child);
-        reap_decoder();
+        kill(pid, SIGTERM);
+        reap(&media_lock, &media_child, NULL);
         return -1;
     }
     frame = (u8 *)malloc(FRAME_BYTES);
@@ -205,7 +238,10 @@ static int decode(const char *name, const char *seek, u32 max_frames, frame_sink
     }
     free(frame);
     close(from_child);
-    reap_decoder();
+    pthread_mutex_lock(&media_lock);
+    if (media_child > 0) kill(media_child, SIGTERM);
+    pthread_mutex_unlock(&media_lock);
+    reap(&media_lock, &media_child, NULL);
     pthread_join(feeder, NULL);
     return (int)frames;
 }
@@ -248,6 +284,7 @@ static int logo_sink(const u8 *px, u32 index) {
             o[3] = (u8)(a * 255.0f + 0.5f);
         }
     pthread_mutex_lock(&media_lock);
+    free(logo);
     logo = out;
     logo_w = w;
     logo_h = h;
@@ -271,26 +308,43 @@ static int video_sink(const u8 *px, u32 index) {
 
 static void *media_main(void *arg) {
     static const char *const CLIPS[] = { "movie\\demo1.pss", "movie\\demo2.pss" };
+    u8 *tbl = (u8 *)malloc(PS2_SIREN_TBL_BYTES);
+    FILE *fp = fopen(media_disc, "rb");
     int dead = 0;
     (void)arg;
-    if (decode("movie\\title00.pss", "10", 1, logo_sink) == -2) {
+    if (!tbl || !fp || read_disc(fp, PS2_SIREN_TBL_LBA, PS2_SIREN_TBL_BYTES / PS2_VFS_SECTOR, tbl) != 0) {
+        if (fp) fclose(fp);
+        free(tbl);
+        ps2_log("launcher: no SIREN.TBL in '%s', so no title art", media_disc);
+        return NULL;
+    }
+    fclose(fp);
+    for (u32 i = 0; i < PS2_SIREN_TBL_BYTES; i++) tbl[i] ^= 0xFFu;
+    if (decode(tbl, "movie\\title00.pss", "10", 1, logo_sink) == -2) {
         ps2_log("launcher: ffmpeg is not available, so there is no title art or background movie");
+        free(tbl);
         return NULL;
     }
     for (unsigned k = 0; !media_stop && dead < 2; k++) {
-        int n = decode(CLIPS[k % 2u], NULL, 0, video_sink);
+        int n = decode(tbl, CLIPS[k % 2u], NULL, 0, video_sink);
         dead = n > 0 ? 0 : dead + 1;
     }
+    free(tbl);
     return NULL;
 }
 
-void ps2_lmedia_start(void) {
-    if (media_live || !ps2_vfs_ready()) return;
-    front = (u8 *)calloc(1, FRAME_BYTES);
+void ps2_lmedia_start(const char *es_disc) {
+    char serial[16];
+    if (media_live || ps2_disc_identify(es_disc, serial, sizeof serial) != 0) return;
+    snprintf(media_disc, sizeof media_disc, "%s", es_disc);
+    pthread_mutex_lock(&media_lock);
+    if (!front) front = (u8 *)calloc(1, FRAME_BYTES);
+    pthread_mutex_unlock(&media_lock);
     if (!front) return;
     media_stop = 0;
     media_live = pthread_create(&media_thread, NULL, media_main, NULL) == 0;
-    if (media_live) ps2_log("launcher: title art and background movies from the disc, decoded by ffmpeg");
+    if (media_live) ps2_log("launcher: title art and background movies from '%s' (%s), decoded by ffmpeg",
+                            es_disc, serial);
 }
 
 void ps2_lmedia_stop(void) {
@@ -301,12 +355,6 @@ void ps2_lmedia_stop(void) {
     pthread_mutex_unlock(&media_lock);
     pthread_join(media_thread, NULL);
     media_live = 0;
-    pthread_mutex_lock(&media_lock);
-    free(front);
-    front = NULL;
-    free(logo);
-    logo = NULL;
-    pthread_mutex_unlock(&media_lock);
 }
 
 int ps2_lmedia_take_frame(uint8_t *rgba, unsigned *serial, float *fade) {
@@ -334,6 +382,113 @@ int ps2_lmedia_take_logo(uint8_t **rgba, int *w, int *h) {
     }
     pthread_mutex_unlock(&media_lock);
     return got;
+}
+
+static void build_set(int state, const char *line, float progress) {
+    pthread_mutex_lock(&build_lock);
+    build_state = state;
+    if (line) snprintf(build_line, sizeof build_line, "%.200s", line);
+    if (progress >= 0.0f) build_progress = progress;
+    pthread_mutex_unlock(&build_lock);
+}
+
+static void *build_main(void *arg) {
+    char script[1100], tmp[1100], line[512];
+    char *argv[16];
+    int argc = 0, from_child, status;
+    size_t len = 0;
+    pid_t pid;
+    (void)arg;
+    snprintf(script, sizeof script, "%s/overlay.py", PS2_TOOLS_DIR);
+    snprintf(tmp, sizeof tmp, "%s.part", build_out);
+    argv[argc++] = "python3";
+    argv[argc++] = "-u";
+    argv[argc++] = script;
+    argv[argc++] = "build";
+    argv[argc++] = "--es-iso";
+    argv[argc++] = build_es;
+    argv[argc++] = "--jp-iso";
+    argv[argc++] = build_jp;
+    argv[argc++] = "-o";
+    argv[argc++] = tmp;
+    argv[argc] = NULL;
+    if (spawn("python3", argv, NULL, &from_child, &pid, 1) != 0) {
+        build_set(PS2_BUILD_FAILED, "python3 could not be started", -1.0f);
+        return NULL;
+    }
+    pthread_mutex_lock(&build_lock);
+    build_child = pid;
+    pthread_mutex_unlock(&build_lock);
+    for (;;) {
+        char c;
+        ssize_t r = read(from_child, &c, 1);
+        if (r < 0 && errno == EINTR) continue;
+        if (r <= 0) break;
+        if (c != '\n' && len + 1 < sizeof line) {
+            line[len++] = c;
+            continue;
+        }
+        line[len] = 0;
+        len = 0;
+        {
+            const char *st = strstr(line, "stage ");
+            float progress = st ? (float)atoi(st + 6) / BUILD_STAGES : -1.0f;
+            const char *shown = line;
+            while (*shown == ' ') shown++;
+            if (*shown) build_set(PS2_BUILD_RUNNING, shown, progress > 1.0f ? 1.0f : progress);
+        }
+    }
+    close(from_child);
+    reap(&build_lock, &build_child, &status);
+    if (status == 0 && rename(tmp, build_out) == 0) {
+        build_set(PS2_BUILD_DONE, "Japanese voices ready", 1.0f);
+        ps2_log("launcher: undub overlay written to %s", build_out);
+    } else {
+        char why[300];
+        remove(tmp);
+        pthread_mutex_lock(&build_lock);
+        snprintf(why, sizeof why, "The build failed: %.200s", build_line);
+        pthread_mutex_unlock(&build_lock);
+        build_set(PS2_BUILD_FAILED, why, -1.0f);
+        ps2_log("launcher: tools/overlay.py build exited with status %d: %s", status, why);
+    }
+    return NULL;
+}
+
+int ps2_lmedia_build_overlay(const char *es_disc, const char *jp_disc, const char *out) {
+    int state;
+    pthread_mutex_lock(&build_lock);
+    state = build_state;
+    pthread_mutex_unlock(&build_lock);
+    if (state == PS2_BUILD_RUNNING) return 0;
+    if (build_live) pthread_join(build_thread, NULL);
+    build_live = 0;
+    snprintf(build_es, sizeof build_es, "%s", es_disc);
+    snprintf(build_jp, sizeof build_jp, "%s", jp_disc);
+    snprintf(build_out, sizeof build_out, "%s", out);
+    build_set(PS2_BUILD_RUNNING, "Reading both discs\xE2\x80\xA6", 0.0f);
+    build_live = pthread_create(&build_thread, NULL, build_main, NULL) == 0;
+    if (!build_live) build_set(PS2_BUILD_FAILED, "could not start the build", -1.0f);
+    else ps2_log("launcher: building the undub overlay %s from '%s' and '%s'", out, es_disc, jp_disc);
+    return build_live ? 0 : -1;
+}
+
+int ps2_lmedia_build_status(char *line, size_t cap, float *progress) {
+    int state;
+    pthread_mutex_lock(&build_lock);
+    state = build_state;
+    if (line) snprintf(line, cap, "%s", build_line);
+    if (progress) *progress = build_progress;
+    pthread_mutex_unlock(&build_lock);
+    return state;
+}
+
+void ps2_lmedia_build_cancel(void) {
+    pthread_mutex_lock(&build_lock);
+    if (build_child > 0) kill(build_child, SIGTERM);
+    pthread_mutex_unlock(&build_lock);
+    if (build_live) pthread_join(build_thread, NULL);
+    build_live = 0;
 }
 
 #endif

@@ -31,14 +31,7 @@ void ps2_ui_swapchain_changed(uint32_t image_count);
 
 enum { PS2_LAUNCH_OFF, PS2_LAUNCH_SHOWN, PS2_LAUNCH_PLAY, PS2_LAUNCH_QUIT };
 
-typedef struct {
-    const char *disc;
-    const char *jp_disc;
-    const char *undub;
-    const char *subs;
-} ps2_launcher_info;
-
-void ps2_ui_launcher_request(const ps2_launcher_info *info);
+void ps2_ui_launcher_request(void);
 int  ps2_ui_launcher_state(void);
 int  ps2_ui_launcher_active(void);
 

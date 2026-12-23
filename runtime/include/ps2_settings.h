@@ -31,6 +31,8 @@ enum { PS2_ASPECT_STRETCH, PS2_ASPECT_AUTO, PS2_ASPECT_4_3, PS2_ASPECT_16_9,
 enum { PS2_PRESENT_MAILBOX, PS2_PRESENT_FIFO, PS2_PRESENT_IMMEDIATE,
        PS2_PRESENT_FIFO_RELAXED };
 #define PS2_INTERNAL_RES_MAX 8
+#define PS2_PATH_MAX 1024
+enum { PS2_VOICES_SPANISH, PS2_VOICES_JAPANESE };
 
 typedef struct ps2_settings {
     int   preset;
@@ -66,6 +68,11 @@ typedef struct ps2_settings {
     int   invert[2];
     int   subs_on;
     float subs_scale;
+    int   voices;
+    char  es_disc[PS2_PATH_MAX];
+    char  jp_disc[PS2_PATH_MAX];
+    char  overlay[PS2_PATH_MAX];
+    char  subs_file[PS2_PATH_MAX];
 } ps2_settings;
 
 extern ps2_settings ps2_cfg;
@@ -82,6 +89,8 @@ void ps2_settings_save(void);
 int  ps2_settings_save_pending(void);
 void ps2_settings_disable_file(void);
 const char *ps2_settings_path(void);
+const char *ps2_settings_overlay_path(void);
+void ps2_settings_set_path(char *dst, const char *src);
 void ps2_settings_touch(int dirty);
 int  ps2_settings_take_dirty(void);
 

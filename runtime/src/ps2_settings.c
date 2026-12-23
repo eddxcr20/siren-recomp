@@ -238,6 +238,7 @@ static void sanitize(ps2_settings *s) {
     s->invert[1] = clampi(s->invert[1], 0, 3);
     s->subs_on = s->subs_on != 0;
     s->subs_scale = clampf(s->subs_scale, 0.5f, 2.0f);
+    s->voices = clampi(s->voices, PS2_VOICES_SPANISH, PS2_VOICES_JAPANESE);
 }
 
 typedef struct {
@@ -249,8 +250,14 @@ typedef struct {
 
 #define FI(sec, k, m, c) { sec, k, 'i', offsetof(ps2_settings, m), c }
 #define FF(sec, k, m, c) { sec, k, 'f', offsetof(ps2_settings, m), c }
+#define FS(sec, k, m, c) { sec, k, 's', offsetof(ps2_settings, m), c }
 
 static const cfg_field fields[] = {
+    FS("game", "spanish_disc", es_disc, "Forbidden Siren, PAL Spain (SCES-52330): an ISO or an extracted folder"),
+    FI("game", "voices", voices, "0 Spanish, 1 Japanese (needs the Japanese disc and the overlay)"),
+    FS("game", "japanese_disc", jp_disc, "SIREN, Japan (SCPS-15053) ISO"),
+    FS("game", "undub_overlay", overlay, "written by the launcher (tools/overlay.py build); empty = undub.ovl next to this file"),
+    FS("game", "subtitles", subs_file, "tools/subtitles.py build output (es.tsv); empty = none"),
     FI("graphics", "preset", preset, "0 low, 1 medium, 2 high, 3 ultra, 4 custom"),
     FI("graphics", "internal_resolution", internal_res, "0 auto (cover the window), 1 native 640x448, 2..8 times that"),
     FI("graphics", "texture_filter", tex_filter, "0 as the game asks, 1 force nearest, 2 force bilinear"),
@@ -324,7 +331,7 @@ static void log_summary(const char *source) {
 }
 
 void ps2_settings_load(void) {
-    char line[512], section[64] = "";
+    char line[PS2_PATH_MAX + 128], section[64] = "";
     FILE *f;
     ps2_settings_defaults(&ps2_cfg);
     if (cfg_file_disabled) return;
@@ -335,9 +342,14 @@ void ps2_settings_load(void) {
     }
     while (fgets(line, sizeof line, f)) {
         char *p, *eq, *key, *val, *c;
-        c = strpbrk(line, ";#");
-        if (c) *c = 0;
         p = trim(line);
+        if (*p == ';' || *p == '#') continue;
+        for (c = p; *c; c++)
+            if ((*c == ';' || *c == '#') && (c[-1] == ' ' || c[-1] == '\t')) {
+                *c = 0;
+                break;
+            }
+        p = trim(p);
         if (!*p) continue;
         if (*p == '[') {
             char *e = strchr(p, ']');
@@ -373,6 +385,7 @@ void ps2_settings_load(void) {
         for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
             if (strcmp(fields[i].section, section) || strcmp(fields[i].key, key)) continue;
             if (fields[i].type == 'i') *(int *)((char *)&ps2_cfg + fields[i].off) = atoi(val);
+            else if (fields[i].type == 's') ps2_settings_set_path((char *)&ps2_cfg + fields[i].off, val);
             else *(float *)((char *)&ps2_cfg + fields[i].off) = strtof(val, NULL);
             break;
         }
@@ -405,6 +418,10 @@ void ps2_settings_save(void) {
             fprintf(f, "\n[%s]\n", fd->section);
             last = fd->section;
         }
+        if (fd->type == 's') {
+            fprintf(f, "; %s\n%-26s = %s\n", fd->comment, fd->key, (const char *)&ps2_cfg + fd->off);
+            continue;
+        }
         if (fd->type == 'i') snprintf(val, sizeof val, "%d", *(int *)((char *)&ps2_cfg + fd->off));
         else snprintf(val, sizeof val, "%.6f", (double)*(float *)((char *)&ps2_cfg + fd->off));
         if (fd->comment[0]) fprintf(f, "%-26s = %-10s ; %s\n", fd->key, val, fd->comment);
@@ -426,6 +443,21 @@ void ps2_settings_save(void) {
 }
 
 int ps2_settings_save_pending(void) { return atomic_load(&cfg_save_pending); }
+
+void ps2_settings_set_path(char *dst, const char *src) {
+    snprintf(dst, PS2_PATH_MAX, "%s", src ? src : "");
+}
+
+const char *ps2_settings_overlay_path(void) {
+    static char path[PS2_PATH_MAX + 16];
+    const char *cfg = ps2_settings_path();
+    const char *slash;
+    if (ps2_cfg.overlay[0]) return ps2_cfg.overlay;
+    slash = strrchr(cfg, '/');
+    if (!slash) return "undub.ovl";
+    snprintf(path, sizeof path, "%.*sundub.ovl", (int)(slash - cfg + 1), cfg);
+    return path;
+}
 
 void ps2_settings_touch(int dirty) {
     if (dirty & PS2_CFG_SAVE) atomic_store(&cfg_save_pending, 1);

@@ -19,6 +19,12 @@ int  ps2_vfs_ready(void);
 
 const ps2_disc_file *ps2_vfs_find(const char *name);
 int  ps2_vfs_siren_tbl_find(const char *name, u32 *lba, u32 *size);
+
+#define PS2_SIREN_TBL_LBA   15000u
+#define PS2_SIREN_TBL_BYTES 0x7800u
+int  ps2_siren_tbl_lookup(const u8 *tbl, const char *name, u32 *lba, u32 *size);
+int  ps2_disc_identify(const char *path, char *serial, size_t cap);
+int  ps2_vfs_overlay_matches(const char *overlay, const char *es_disc, const char *jp_disc);
 u32  ps2_vfs_file_count(void);
 
 int  ps2_vfs_read_sectors(u32 lsn, u32 sectors, void *dst);

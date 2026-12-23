@@ -411,45 +411,86 @@ const ps2_disc_file *ps2_vfs_find(const char *name) {
 
 u32 ps2_vfs_file_count(void) { return nnodes; }
 
-enum { SIREN_TBL_LBA = 15000, SIREN_TBL_BYTES = 0x7800 };
 static u8 *siren_tbl;
 static pthread_mutex_t siren_tbl_lock = PTHREAD_MUTEX_INITIALIZER;
 
-int ps2_vfs_siren_tbl_find(const char *name, u32 *lba, u32 *size) {
+int ps2_siren_tbl_lookup(const u8 *tbl, const char *name, u32 *lba, u32 *size) {
     u32 count, entries_off, names_off, entry_size;
+    memcpy(&count, tbl + 4, 4);
+    memcpy(&entries_off, tbl + 16, 4);
+    memcpy(&names_off, tbl + 20, 4);
+    if (!count || names_off <= entries_off || names_off >= PS2_SIREN_TBL_BYTES) return -1;
+    entry_size = (names_off - entries_off) / count;
+    for (u32 i = 0; i < count; i++) {
+        const u8 *e = tbl + entries_off + i * entry_size;
+        u32 name_off;
+        memcpy(&name_off, e + 8, 4);
+        if (names_off + name_off >= PS2_SIREN_TBL_BYTES) continue;
+        if (strncasecmp((const char *)tbl + names_off + name_off, name,
+                        PS2_SIREN_TBL_BYTES - names_off - name_off))
+            continue;
+        if (lba) memcpy(lba, e, 4);
+        if (size) memcpy(size, e + 4, 4);
+        return 0;
+    }
+    return -1;
+}
+
+int ps2_vfs_siren_tbl_find(const char *name, u32 *lba, u32 *size) {
     int found = -1;
     pthread_mutex_lock(&siren_tbl_lock);
     if (!siren_tbl) {
-        u8 *t = (u8 *)malloc(SIREN_TBL_BYTES);
-        if (t && ps2_vfs_read_sectors(SIREN_TBL_LBA, SIREN_TBL_BYTES / SECTOR, t) >= 0) {
-            for (u32 i = 0; i < SIREN_TBL_BYTES; i++) t[i] ^= 0xFFu;
+        u8 *t = (u8 *)malloc(PS2_SIREN_TBL_BYTES);
+        if (t && ps2_vfs_read_sectors(PS2_SIREN_TBL_LBA, PS2_SIREN_TBL_BYTES / SECTOR, t) >= 0) {
+            for (u32 i = 0; i < PS2_SIREN_TBL_BYTES; i++) t[i] ^= 0xFFu;
             siren_tbl = t;
         } else {
             free(t);
         }
     }
-    if (!siren_tbl) goto out;
-    memcpy(&count, siren_tbl + 4, 4);
-    memcpy(&entries_off, siren_tbl + 16, 4);
-    memcpy(&names_off, siren_tbl + 20, 4);
-    if (!count || names_off <= entries_off || names_off >= SIREN_TBL_BYTES) goto out;
-    entry_size = (names_off - entries_off) / count;
-    for (u32 i = 0; i < count && found < 0; i++) {
-        const u8 *e = siren_tbl + entries_off + i * entry_size;
-        u32 name_off;
-        memcpy(&name_off, e + 8, 4);
-        if (names_off + name_off >= SIREN_TBL_BYTES) continue;
-        if (strncasecmp((const char *)siren_tbl + names_off + name_off, name,
-                        SIREN_TBL_BYTES - names_off - name_off))
-            continue;
-        if (lba) memcpy(lba, e, 4);
-        if (size) memcpy(size, e + 4, 4);
-        found = 0;
-    }
-out:
+    if (siren_tbl) found = ps2_siren_tbl_lookup(siren_tbl, name, lba, size);
     pthread_mutex_unlock(&siren_tbl_lock);
     return found;
 }
+
+static int dir_serial(const u8 *rec, char *serial, size_t cap) {
+    u32 n = rec[32];
+    if (n < 11 || (memcmp(rec + 33, "SCES_", 5) && memcmp(rec + 33, "SCPS_", 5)
+                   && memcmp(rec + 33, "SLES_", 5) && memcmp(rec + 33, "SLUS_", 5)
+                   && memcmp(rec + 33, "SLPM_", 5) && memcmp(rec + 33, "SLPS_", 5)))
+        return 0;
+    snprintf(serial, cap, "%.11s", (const char *)rec + 33);
+    return 1;
+}
+
+int ps2_disc_identify(const char *path, char *serial, size_t cap) {
+    u8 pvd[SECTOR], dir[SECTOR];
+    u32 root_lsn, root_size, sectors;
+    int found = 0, is_dir = 0;
+    u64 size;
+    FILE *fp;
+    serial[0] = 0;
+    if (!path || !*path || host_stat(path, &size, &is_dir) != 0) return -1;
+    if (is_dir) return -2;
+    fp = fopen(path, "rb");
+    if (!fp) return -1;
+    if (seek64(fp, 16u * SECTOR) != 0 || fread(pvd, 1, SECTOR, fp) != SECTOR
+        || memcmp(pvd + 1, "CD001", 5) != 0) {
+        fclose(fp);
+        return -3;
+    }
+    memcpy(&root_lsn, pvd + 156 + 2, 4);
+    memcpy(&root_size, pvd + 156 + 10, 4);
+    sectors = (root_size + SECTOR - 1u) / SECTOR;
+    for (u32 s = 0; s < sectors && s < 16u && !found; s++) {
+        if (seek64(fp, (u64)(root_lsn + s) * SECTOR) != 0 || fread(dir, 1, SECTOR, fp) != SECTOR) break;
+        for (u32 at = 0; at < SECTOR && dir[at] && !found; at += dir[at])
+            found = dir_serial(dir + at, serial, cap);
+    }
+    fclose(fp);
+    return found ? 0 : -4;
+}
+
 int ps2_vfs_ready(void) { return vfs_opened; }
 
 static u64 rd64(const u8 *p) { u64 v; memcpy(&v, p, 8); return v; }
@@ -529,6 +570,23 @@ static int disc_matches(FILE *fp, const char *path, u64 size, u32 tbl_lba,
     free(tbl);
     if (!ok) ps2_log("vfs: '%s' has another SIREN.TBL than the disc the overlay "
                      "was built from", path);
+    return ok;
+}
+
+int ps2_vfs_overlay_matches(const char *overlay, const char *es_disc, const char *jp_disc) {
+    u8 h[OVL_HEADER];
+    FILE *fp = overlay && *overlay ? fopen(overlay, "rb") : NULL, *es = NULL, *jp = NULL;
+    int ok;
+    if (!fp) return 0;
+    ok = fread(h, 1, sizeof h, fp) == sizeof h && !memcmp(h, OVL_MAGIC, 8) && rd32(h + 8) == OVL_VERSION;
+    fclose(fp);
+    if (!ok) return 0;
+    es = fopen(es_disc, "rb");
+    jp = fopen(jp_disc, "rb");
+    ok = es && jp && disc_matches(es, es_disc, rd64(h + 24), rd32(h + 48), rd32(h + 52), rd32(h + 40))
+         && disc_matches(jp, jp_disc, rd64(h + 32), rd32(h + 56), rd32(h + 60), rd32(h + 44));
+    if (es) fclose(es);
+    if (jp) fclose(jp);
     return ok;
 }
 
