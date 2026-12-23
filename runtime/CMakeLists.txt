@@ -128,18 +128,12 @@ if(GENERATED_SOURCES)
   add_dependencies(siren shaders)
 else()
   message(STATUS "No generated sources in ${PS2_GENERATED_DIR}: building the "
-                 "runtime library only. Run, from tools/:\n"
-                 "  python3 -m ps2recomp ../work/SCES_523.30 -o ../work/generated "
-                 "--game ../config/SCES_523.30.json "
-                 "--symbols ../config/SCES_523.30.sdk_symbols.json "
-                 "--symbols ../config/SCES_523.30.manual_symbols.json "
-                 "--overrides ../config/SCES_523.30.overrides.json")
+                 "runtime library only. ./compilar.sh, at the root of the "
+                 "repository, recompiles the game and builds everything.")
 endif()
 if(GENERATED_SOURCES AND NOT GENERATED_VU_SOURCES)
   message(STATUS "No recompiled VU1 microprogram in ${PS2_GENERATED_DIR}: the "
-                 "VU1 runs interpreted. Run, from tools/:\n"
-                 "  python3 -m vumicro recomp ../work/SCES_523.30 --at 0x226400 "
-                 "-o ../work/generated/ps2_vu1_siren_a.c --name siren_vu1_a")
+                 "VU1 runs interpreted. ./compilar.sh generates it.")
 endif()
 
 include(CheckCSourceCompiles)

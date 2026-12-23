@@ -655,6 +655,7 @@ int main(int argc, char **argv) {
     ps2_gfxq_init();
     ps2_build_dispatch();
     if (load_image(dir) != 0) return 1;
+    ps2_mkdir_p("out");
     if ((undub || jp_disc) && (!undub || !jp_disc)) {
         fprintf(stderr, "--undub and --jp-disc go together\n");
         return 1;

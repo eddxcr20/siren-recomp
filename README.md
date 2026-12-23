@@ -43,7 +43,7 @@ Hoja de ruta:
   - [ ] Opciones de 60 Hz y pantalla ancha
   - [ ] Una partida completa con voces japonesas y subtítulos, con una lista
     de problemas conocidos
-- [ ] **F7 Distribución**: una herramienta que revisa tus ISOs y compila el
+- [x] **F7 Distribución**: un solo comando que revisa tus ISOs y compila el
   port.
 - [ ] **Renderizador nativo** (opcional): dibujar la geometría y la interfaz
   directamente en Vulkan en vez de pasar por el GS emulado.
@@ -53,10 +53,10 @@ Hoja de ruta:
 - Linux en x86-64
 - Una GPU con Vulkan 1.3, o lavapipe de Mesa para dibujar con la CPU
   (`vulkan-swrast` en Arch, `mesa-vulkan-drivers` en Debian y Ubuntu)
-- CMake 3.20 o más nuevo, un compilador de C23 (GCC 14+ o Clang 18+) y uno de
-  C++17
+- CMake 3.20 o más nuevo, un compilador de C23 con `musttail` (GCC 15+ o
+  Clang 18+) y uno de C++20; Ninja es opcional
 - Cabeceras y cargador de Vulkan, `glslc` (shaderc), SDL3 y `pkg-config`
-- Python 3.10 o más nuevo
+- Python 3.11 o más nuevo
 - Tu ISO de Forbidden Siren, PAL España (SCES-52330). `config/` describe ese
   ejecutable y ningún otro.
 - Opcional: `ffmpeg`, para que el lanzador muestre el logo y las demos del
@@ -66,48 +66,39 @@ Hoja de ruta:
 
 ## Compilar
 
-Todo lo que se genera a partir de tu copia del juego va en `work/`, que git
-ignora. Nunca lo publiques: se deriva del código del juego.
+```sh
+git clone https://github.com/eddxcr20/siren-recomp.git
+cd siren-recomp
+./compilar.sh "/ruta/a/Forbidden Siren (Spain).iso"
+```
+
+Si también tienes el disco japonés, agrégalo para jugar con sus voces:
 
 ```sh
-# 1. Saca el ejecutable del EE de tu ISO
-mkdir -p work
-bsdtar -xOf "/ruta/a/Forbidden Siren (Spain).iso" SCES_523.30 > work/SCES_523.30
-
-# 2. Recompila el código del EE
-cd tools
-python3 -m ps2recomp ../work/SCES_523.30 -o ../work/generated \
-    --game ../config/SCES_523.30.json \
-    --symbols ../config/SCES_523.30.sdk_symbols.json \
-    --symbols ../config/SCES_523.30.manual_symbols.json \
-    --overrides ../config/SCES_523.30.overrides.json
-
-# 3. Recompila el microprograma VU1
-python3 -m vumicro recomp ../work/SCES_523.30 --at 0x226400 \
-    -o ../work/generated/ps2_vu1_siren_a.c --name siren_vu1_a \
-    --entry 0x10 --entry 0x30 --entry 0x548 --entry 0x5C8
-cd ..
-
-# 4. Compila el runtime y el juego
-cmake -S runtime -B work/runtime-build
-cmake --build work/runtime-build -j
+./compilar.sh "/ruta/a/Forbidden Siren (Spain).iso" "/ruta/a/Siren (Japan).iso"
 ```
+
+`compilar.sh` revisa que tengas lo necesario (si falta algo, dice qué
+instalar), comprueba tus discos por hash, saca el ejecutable del juego, lo
+traduce a C junto con el microprograma VU1, compila el port y, con el disco
+japonés, prepara las voces. La primera vez son unos minutos; al repetirlo,
+por ejemplo tras un `git pull`, solo rehace lo que cambió. Las ISOs solo se
+leen, no se copian ni se modifican: déjalas donde están.
+
+Todo lo que se genera a partir de tu copia del juego va en `work/`, que git
+ignora. Nunca lo publiques: se deriva del código del juego. Si algo falla, los
+registros están en `work/compilar/`.
 
 ## Jugar
 
 ```sh
-cd work/runtime-build
-./siren --data ../generated
+./jugar.sh
 ```
 
-Se abre el lanzador. En **Archivos del juego** eliges la imagen del disco
-español con el diálogo de archivos del sistema; el lanzador la reconoce por su
-ejecutable y la recuerda para la próxima vez. También puedes darla al
-arrancar, y entonces manda sobre la guardada:
-
-```sh
-./siren --data ../generated --disc "/ruta/a/Forbidden Siren (Spain).iso"
-```
+Se abre el lanzador con tus discos ya elegidos; en **Archivos del juego**
+puedes cambiarlos. `jugar.sh` pasa sus argumentos al port (`./jugar.sh
+--help`); si le das una ruta, que sea absoluta. En el resto de este documento,
+`./siren` es el ejecutable, en `work/runtime-build/`.
 
 ### Voces japonesas
 
@@ -118,7 +109,8 @@ conservar el texto en español. Ninguna ISO se modifica ni se copia:
 dice qué bytes del undub vienen de cada disco, y el port lee los dos discos a
 través de él.
 
-En el lanzador, abre **Archivos del juego**, elige **Japonés** en Voces, elige
+`compilar.sh` lo prepara si le das los dos discos. Para agregarlo después, en
+el lanzador abre **Archivos del juego**, elige **Japonés** en Voces, elige
 el disco japonés y pulsa **Preparar las voces japonesas** (o **Preparar
 voces**, donde estaba Jugar): corre esa preparación con `python3` y guarda el
 overlay como `undub.ovl` junto al archivo de configuración. A mano, y para
@@ -266,6 +258,7 @@ cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
   microcódigo VU1.
 - `tools/pcsx2ref/`: corre PCSX2 como referencia (trazas, savestates y
   comparaciones de RAM y de cuadros por PINE).
+- `tools/port.py`: lo que corre `compilar.sh`.
 - `tools/*.py`: lectores de los formatos del juego (SIREN.TBL, SLDI, PSS,
   ADPCM), las herramientas del undub y las de subtítulos (`voices.py`,
   `subtitles.py`).
