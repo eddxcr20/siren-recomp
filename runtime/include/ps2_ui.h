@@ -50,6 +50,16 @@ SDL_Gamepad *ps2_video_gamepad(void);
 void ps2_video_select_gamepad(SDL_JoystickID id);
 void ps2_video_render_info(ps2_render_info *out);
 
+typedef struct {
+    int  in_use;
+    int  have[2];
+    char name[2][256];
+} ps2_render_devices;
+
+void ps2_video_render_devices(ps2_render_devices *out);
+int  ps2_video_renderer_restart(void);
+int  ps2_video_device_selftest(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -207,6 +207,7 @@ static int clampi(int v, int lo, int hi) {
 }
 
 static void sanitize(ps2_settings *s) {
+    s->renderer = clampi(s->renderer, PS2_RENDER_GPU, PS2_RENDER_CPU);
     s->internal_res = clampi(s->internal_res, 0, PS2_INTERNAL_RES_MAX);
     s->tex_filter = clampi(s->tex_filter, 0, 2);
     if (s->anisotropy != 0 && s->anisotropy != 2 && s->anisotropy != 4
@@ -268,6 +269,7 @@ static const cfg_field fields[] = {
     FS("game", "japanese_disc", jp_disc, "SIREN, Japan (SCPS-15053) ISO"),
     FS("game", "undub_overlay", overlay, "written by the launcher (tools/overlay.py build); empty = undub.ovl next to this file"),
     FS("game", "subtitles", subs_file, "subtitle table; empty = subs/es.tsv of the repository"),
+    FI("graphics", "renderer", renderer, "0 GPU, 1 CPU (Vulkan on the processor: Mesa's lavapipe)"),
     FI("graphics", "preset", preset, "0 low, 1 medium, 2 high, 3 ultra, 4 custom"),
     FI("graphics", "internal_resolution", internal_res, "0 auto (cover the window), 1 native 640x448, 2..8 times that"),
     FI("graphics", "texture_filter", tex_filter, "0 as the game asks, 1 force nearest, 2 force bilinear"),

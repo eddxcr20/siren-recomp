@@ -33,8 +33,10 @@ enum { PS2_PRESENT_MAILBOX, PS2_PRESENT_FIFO, PS2_PRESENT_IMMEDIATE,
 #define PS2_INTERNAL_RES_MAX 8
 #define PS2_PATH_MAX 1024
 enum { PS2_VOICES_SPANISH, PS2_VOICES_JAPANESE };
+enum { PS2_RENDER_GPU, PS2_RENDER_CPU };
 
 typedef struct ps2_settings {
+    int   renderer;
     int   preset;
     int   internal_res;
     int   tex_filter;

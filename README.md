@@ -34,8 +34,8 @@ Hoja de ruta:
   - [x] Subtítulos en el lanzador: tamaño y activar o desactivar
   - [ ] Jugar con teclado y mouse
   - [ ] Reasignar teclado y control desde el lanzador
-  - [ ] Renderizado por GPU (Vulkan) o por CPU (software), a elegir en el
-    lanzador
+  - [ ] Dibujar con la GPU o con la CPU (Vulkan por procesador de Mesa), a
+    elegir en el lanzador
 - [ ] **F6 Voces japonesas con subtítulos** (el objetivo original)
   - [x] Audio japonés en películas, escenas del motor y vista ajena
   - [x] Subtítulos en español sincronizados con el audio japonés
@@ -50,7 +50,8 @@ Hoja de ruta:
 ## Requisitos
 
 - Linux en x86-64
-- Una GPU con Vulkan 1.3
+- Una GPU con Vulkan 1.3, o lavapipe de Mesa para dibujar con la CPU
+  (`vulkan-swrast` en Arch, `mesa-vulkan-drivers` en Debian y Ubuntu)
 - CMake 3.20 o más nuevo, un compilador de C23 (GCC 14+ o Clang 18+) y uno de
   C++17
 - Cabeceras y cargador de Vulkan, `glslc` (shaderc), SDL3 y `pkg-config`
@@ -208,6 +209,13 @@ toma cercana (`c`), que es la que se corrige.
   escribe nada a disco. `--no-launcher` arranca el juego directo, y las
   corridas con `--hidden`, `--vblanks`, `PS2_PAD_SCRIPT` o `PS2_PAD_PLAY`
   también se lo saltan.
+- **Gráficos → Dibujar con** elige la GPU o la CPU. La CPU usa lavapipe, el
+  Vulkan por procesador de Mesa: el mismo renderizador, mucho más lento, para
+  equipos sin una GPU con Vulkan 1.3. Si no hay GPU con Vulkan 1.3, el port
+  dibuja con la CPU por su cuenta. En la CPU, la resolución interna
+  automática se queda en la nativa. Cambiarlo en el lanzador vuelve a abrir
+  el juego al pulsar Jugar; en el menú F4 se aplica la próxima vez que lo
+  abras. `--renderer gpu|cpu` lo elige al arrancar.
 - El lanzador y el menú F4 están en español, el único idioma. Cada texto de
   la interfaz es un identificador en `runtime/include/ps2_i18n.h` con su
   texto en `runtime/src/ps2_lang_es.c`; otro idioma sería un catálogo más, y

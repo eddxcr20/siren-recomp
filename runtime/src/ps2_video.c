@@ -330,6 +330,14 @@ static u32 rt_w = 640, rt_h = 448;
 #define RT_SCALE_MAX 8u
 static u32 rt_scale = 1;
 static u32 auto_scale_target = 1;
+static int dev_kind = -1;
+static int dev_have[2];
+static char dev_names[2][256];
+_Static_assert(sizeof dev_names == sizeof ((ps2_render_devices *)0)->name, "device names");
+
+static u32 auto_scale_cap(u32 k) {
+    return dev_kind == PS2_RENDER_CPU ? 1u : k;
+}
 static u32 scale_failed;
 static u32 max_image_dim = 4096;
 static float max_line_width = 1.0f, max_point_size = 1.0f;
@@ -1004,7 +1012,7 @@ static void pipe_cache_open(void) {
         return;
     }
     vkGetPhysicalDeviceProperties(phys, &pr);
-    snprintf(path, sizeof path, "%s.cache", prefix);
+    snprintf(path, sizeof path, "%s%s.cache", prefix, dev_kind == PS2_RENDER_CPU ? "-cpu" : "");
     data = pipe_read_file(path, &n);
     if (data && n >= 16u + VK_UUID_SIZE) {
         const u8 *p = (const u8 *)data;
@@ -1076,7 +1084,8 @@ static void pipe_cache_save(int with_data) {
     if (with_data && vkGetPipelineCacheData(dev, pipe_cache, &n, NULL) == VK_SUCCESS && n
         && (data = malloc(n)) != NULL) {
         if (vkGetPipelineCacheData(dev, pipe_cache, &n, data) == VK_SUCCESS) {
-            snprintf(path, sizeof path, "%s.cache", prefix);
+            snprintf(path, sizeof path, "%s%s.cache", prefix,
+                     dev_kind == PS2_RENDER_CPU ? "-cpu" : "");
             pipe_write_file(path, data, n, NULL, 0);
         }
         free(data);
@@ -1528,6 +1537,124 @@ static int create_targets(u32 w, u32 h, u32 scale) {
     return 0;
 }
 
+static int device_usable(VkPhysicalDevice d) {
+    VkPhysicalDeviceProperties pr;
+    VkPhysicalDeviceFeatures f;
+    VkQueueFamilyProperties q[16];
+    u32 n = 16;
+    vkGetPhysicalDeviceProperties(d, &pr);
+    if (pr.apiVersion < VK_API_VERSION_1_3) return 0;
+    vkGetPhysicalDeviceFeatures(d, &f);
+    if (!f.dualSrcBlend) return 0;
+    vkGetPhysicalDeviceQueueFamilyProperties(d, &n, q);
+    for (u32 i = 0; i < n; i++) {
+        VkBool32 present = VK_FALSE;
+        vkGetPhysicalDeviceSurfaceSupportKHR(d, i, surface, &present);
+        if ((q[i].queueFlags & VK_QUEUE_GRAPHICS_BIT) && present) return 1;
+    }
+    return 0;
+}
+
+static int device_rank(int type) {
+    return type == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 4
+         : type == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 3
+         : type == VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU ? 2 : 1;
+}
+
+static int device_kind(int type) {
+    return type == VK_PHYSICAL_DEVICE_TYPE_CPU ? PS2_RENDER_CPU : PS2_RENDER_GPU;
+}
+
+static void choose_devices(const int *types, const int *usable, u32 n, int best[2]) {
+    int rank = 0;
+    best[0] = best[1] = -1;
+    for (u32 i = 0; i < n; i++) {
+        const int kind = device_kind(types[i]), r = device_rank(types[i]);
+        if (!usable[i]) continue;
+        if (kind == PS2_RENDER_CPU ? best[kind] >= 0 : r <= rank) continue;
+        if (kind == PS2_RENDER_GPU) rank = r;
+        best[kind] = (int)i;
+    }
+}
+
+static int renderer_restart_needed(int want, int in_use, const int have[2]) {
+    return in_use >= 0 && want != in_use && have[want];
+}
+
+static VkPhysicalDevice pick_device(const VkPhysicalDevice *devs, u32 n) {
+    int types[16], usable[16], best[2];
+    const int want = ps2_cfg.renderer == PS2_RENDER_CPU ? PS2_RENDER_CPU : PS2_RENDER_GPU;
+    if (n > 16) n = 16;
+    for (u32 i = 0; i < n; i++) {
+        VkPhysicalDeviceProperties pr;
+        vkGetPhysicalDeviceProperties(devs[i], &pr);
+        types[i] = (int)pr.deviceType;
+        usable[i] = device_usable(devs[i]);
+        if (!usable[i])
+            ps2_log("vk: %s skipped: it needs Vulkan 1.3, dual-source blending and a "
+                    "queue that presents to the window", pr.deviceName);
+    }
+    choose_devices(types, usable, n, best);
+    for (int k = 0; k < 2; k++) {
+        VkPhysicalDeviceProperties pr;
+        if (best[k] < 0) continue;
+        vkGetPhysicalDeviceProperties(devs[best[k]], &pr);
+        dev_have[k] = 1;
+        snprintf(dev_names[k], sizeof dev_names[k], "%s", pr.deviceName);
+    }
+    if (best[want] >= 0) dev_kind = want;
+    else if (best[!want] >= 0) dev_kind = !want;
+    else return VK_NULL_HANDLE;
+    if (dev_kind != want)
+        ps2_log(want == PS2_RENDER_CPU
+                ? "vk: no Vulkan device on the processor (Mesa's lavapipe); drawing on the GPU"
+                : "vk: no GPU with Vulkan 1.3; drawing on the processor");
+    ps2_log("vk: drawing on the %s", dev_kind == PS2_RENDER_CPU ? "processor" : "GPU");
+    return devs[best[dev_kind]];
+}
+
+int ps2_video_device_selftest(void) {
+    enum { D = VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, I = VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU,
+           C = VK_PHYSICAL_DEVICE_TYPE_CPU, V = VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU };
+    static const struct { int n, types[3], usable[3], gpu, cpu; } cases[] = {
+        { 2, { D, C }, { 1, 1 }, 0, 1 },
+        { 2, { I, D }, { 1, 1 }, 1, -1 },
+        { 3, { V, I, C }, { 1, 1, 1 }, 1, 2 },
+        { 2, { D, C }, { 0, 1 }, -1, 1 },
+        { 3, { C, C, I }, { 1, 1, 1 }, 2, 0 },
+        { 1, { D }, { 1 }, 0, -1 },
+        { 0, { 0 }, { 0 }, -1, -1 },
+    };
+    static const struct { int want, in_use, have_gpu, have_cpu, restart; } rs[] = {
+        { PS2_RENDER_CPU, PS2_RENDER_GPU, 1, 1, 1 },
+        { PS2_RENDER_GPU, PS2_RENDER_CPU, 1, 1, 1 },
+        { PS2_RENDER_CPU, PS2_RENDER_GPU, 1, 0, 0 },
+        { PS2_RENDER_GPU, PS2_RENDER_CPU, 0, 1, 0 },
+        { PS2_RENDER_GPU, PS2_RENDER_GPU, 1, 1, 0 },
+        { PS2_RENDER_CPU, -1, 1, 1, 0 },
+    };
+    int bad = 0;
+    for (u32 i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        int best[2];
+        choose_devices(cases[i].types, cases[i].usable, (u32)cases[i].n, best);
+        if (best[PS2_RENDER_GPU] != cases[i].gpu || best[PS2_RENDER_CPU] != cases[i].cpu) {
+            printf("vk-test: device case %u chose gpu %d cpu %d, expected %d %d\n", i,
+                   best[PS2_RENDER_GPU], best[PS2_RENDER_CPU], cases[i].gpu, cases[i].cpu);
+            bad++;
+        }
+    }
+    for (u32 i = 0; i < sizeof rs / sizeof rs[0]; i++) {
+        const int have[2] = { rs[i].have_gpu, rs[i].have_cpu };
+        if (renderer_restart_needed(rs[i].want, rs[i].in_use, have) != rs[i].restart) {
+            printf("vk-test: restart case %u gave %d, expected %d\n", i,
+                   !rs[i].restart, rs[i].restart);
+            bad++;
+        }
+    }
+    printf("vk-test: device choice %s\n", bad ? "FAILED" : "ok");
+    return bad != 0;
+}
+
 static int vk_init(void) {
     VkApplicationInfo app;
     VkInstanceCreateInfo ici;
@@ -1577,16 +1704,12 @@ static int vk_init(void) {
     }
 
     VKCHK(vkEnumeratePhysicalDevices(inst, &ndev, devs));
-    phys = VK_NULL_HANDLE;
-    for (u32 i = 0; i < ndev; i++) {
-        VkPhysicalDeviceProperties pr;
-        vkGetPhysicalDeviceProperties(devs[i], &pr);
-        if (pr.apiVersion < VK_API_VERSION_1_3) continue;
-        if (phys == VK_NULL_HANDLE
-            || pr.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU)
-            phys = devs[i];
+    phys = pick_device(devs, ndev);
+    if (!phys) {
+        ps2_log("vk: no Vulkan 1.3 device; without a GPU that has it, Mesa's lavapipe "
+                "draws on the processor (vulkan-swrast, mesa-vulkan-drivers)");
+        return -1;
     }
-    if (!phys) { ps2_log("vk: no Vulkan 1.3 device"); return -1; }
     {
         VkPhysicalDeviceProperties pr;
         vkGetPhysicalDeviceProperties(phys, &pr);
@@ -1898,7 +2021,7 @@ static int vk_init(void) {
 
     {
         u32 s;
-        auto_scale_target = (swap_extent.height + 447u) / 448u;
+        auto_scale_target = auto_scale_cap((swap_extent.height + 447u) / 448u);
         s = choose_scale(rt_w, rt_h);
         if (create_targets(rt_w, rt_h, s) != 0
             && (s == 1u || create_targets(rt_w, rt_h, 1u) != 0))
@@ -3875,8 +3998,8 @@ static void present_frame(VkCommandBuffer cmd, u32 image_index) {
     letterboxed = scale_x < 0.9999f || scale_y < 0.9999f;
     if (present_h > 0) {
         float k = ceilf(sh * scale_y / (float)present_h - 0.01f);
-        auto_scale_target = k < 1.0f ? 1u
-                          : k > (float)RT_SCALE_MAX ? RT_SCALE_MAX : (u32)k;
+        auto_scale_target = auto_scale_cap(k < 1.0f ? 1u
+                          : k > (float)RT_SCALE_MAX ? RT_SCALE_MAX : (u32)k);
     }
 
     vk_target *shown = ov_show ? &ov_comp
@@ -4854,6 +4977,18 @@ int ps2_video_init(const char *title, int width, int height) {
         pthread_cond_wait(&list_cv, &list_lock);
     pthread_mutex_unlock(&list_lock);
     return renderer_running > 0 ? 0 : -1;
+}
+
+void ps2_video_render_devices(ps2_render_devices *out) {
+    memset(out, 0, sizeof *out);
+    out->in_use = dev_kind;
+    memcpy(out->have, dev_have, sizeof out->have);
+    memcpy(out->name, dev_names, sizeof out->name);
+}
+
+int ps2_video_renderer_restart(void) {
+    const int want = ps2_cfg.renderer == PS2_RENDER_CPU ? PS2_RENDER_CPU : PS2_RENDER_GPU;
+    return renderer_restart_needed(want, dev_kind, dev_have);
 }
 
 int ps2_vk_enabled(void) {

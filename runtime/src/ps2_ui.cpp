@@ -548,6 +548,12 @@ void muted_wrapped(const char *text) {
     ImGui::PopStyleColor();
 }
 
+void warn_wrapped(const char *text) {
+    ImGui::PushStyleColor(ImGuiCol_Text, WARN);
+    ImGui::TextWrapped("%s", text);
+    ImGui::PopStyleColor();
+}
+
 void env_note(const char *var, const char *what) {
     const char *v = getenv(var);
     if (v && *v) ImGui::TextColored(WARN, tr(S_ENV_NOTE), var, v, what);
@@ -674,6 +680,45 @@ void internal_res_status() {
     muted_wrapped(text);
     if (ri.failed_scale)
         ImGui::TextColored(WARN, tr(S_SCALE_DID_NOT_FIT), ri.failed_scale, ri.scale);
+}
+
+void renderer_row() {
+    ps2_render_devices rd;
+    ps2_video_render_devices(&rd);
+    auto label = [&rd](int k, char *buf, size_t n) {
+        if (!rd.have[k])
+            snprintf(buf, n, "%s", tr(k == PS2_RENDER_CPU ? S_RENDER_NO_CPU : S_RENDER_NO_GPU));
+        else
+            snprintf(buf, n, "%s  \xC2\xB7  %s", tr(k == PS2_RENDER_CPU ? S_RENDER_CPU : S_RENDER_GPU),
+                     rd.name[k]);
+    };
+    row(tr(S_RENDERER), tr(S_RENDERER_HELP), [&](float) {
+        char preview[320];
+        label(ps2_cfg.renderer, preview, sizeof preview);
+        if (!ImGui::BeginCombo("##rd", preview)) return false;
+        bool done = false;
+        for (int k = PS2_RENDER_GPU; k <= PS2_RENDER_CPU; k++) {
+            char buf[320];
+            label(k, buf, sizeof buf);
+            if (!rd.have[k]) ImGui::BeginDisabled();
+            if (ImGui::Selectable(buf, ps2_cfg.renderer == k)) {
+                ps2_cfg.renderer = k;
+                changed(0);
+                done = true;
+            }
+            if (!rd.have[k]) ImGui::EndDisabled();
+        }
+        ImGui::EndCombo();
+        return done;
+    });
+    const int kind = rd.have[ps2_cfg.renderer] ? ps2_cfg.renderer : rd.in_use;
+    if (kind == PS2_RENDER_CPU && ps2_cfg.internal_res > 1)
+        warn_wrapped(tr(S_RENDER_CPU_SCALE));
+    if (rd.in_use < 0 || ps2_cfg.renderer == rd.in_use) return;
+    if (rd.have[ps2_cfg.renderer])
+        warn_wrapped(tr(ps2_ui_launcher_active() ? S_RENDER_AT_PLAY : S_RENDER_AT_RESTART));
+    else
+        muted_wrapped(tr(rd.in_use == PS2_RENDER_CPU ? S_RENDER_FELL_TO_CPU : S_RENDER_FELL_TO_GPU));
 }
 
 void internal_res_row() {
@@ -804,6 +849,7 @@ void page_graphics() {
         changed(0);
 
     section(tr(S_SEC_RENDERING));
+    renderer_row();
     internal_res_row();
     if (combo_row(tr(S_TEX_FILTER),
                   tr(S_TEX_FILTER_HELP),
@@ -1518,7 +1564,7 @@ void page_play(ImVec2 a, ImVec2 b) {
     const float wrap = std::fmin(em() * 32.0f, w * 0.5f);
     dl->AddText(nullptr, 0.0f, ImVec2(left, y), u32(TEXT, 0.92f), tr(S_SYNOPSIS), nullptr, wrap);
 
-    char voices[32], subs[48], display[96], render[48], pad[96];
+    char voices[32], subs[48], display[96], render[96], pad[96];
     snprintf(voices, sizeof voices, "%s", japanese() ? tr(S_JAPANESE) : tr(S_SPANISH));
     if (!ps2_subs_enabled()) snprintf(subs, sizeof subs, tr(S_NONE));
     else if (!ps2_cfg.subs_on) snprintf(subs, sizeof subs, "%s", tr(S_SUM_SUBS_OFF));
@@ -1531,8 +1577,12 @@ void page_play(ImVec2 a, ImVec2 b) {
     {
         ps2_render_info ri;
         ps2_video_render_info(&ri);
-        snprintf(render, sizeof render, "%s\n%u \xC3\x97 %u",
+        ps2_render_devices rd;
+        ps2_video_render_devices(&rd);
+        const int kind = rd.have[ps2_cfg.renderer] ? ps2_cfg.renderer : rd.in_use;
+        snprintf(render, sizeof render, "%s  \xC2\xB7  %s\n%u \xC3\x97 %u",
                  ps2_cfg.preset < 4 ? tr(PRESETS[ps2_cfg.preset].name) : tr(S_PRESET_CUSTOM),
+                 tr(kind == PS2_RENDER_CPU ? S_RENDER_CPU : S_RENDER_GPU),
                  ri.guest_w * ri.scale, ri.guest_h * ri.scale);
     }
     SDL_Gamepad *g = ps2_video_gamepad();

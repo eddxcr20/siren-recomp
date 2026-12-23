@@ -19,6 +19,9 @@
 #include <time.h>
 #include <pthread.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -356,6 +359,37 @@ static int open_disc(int required) {
     return 0;
 }
 
+static int relaunch_without_launcher(int argc, char **argv) {
+    const int cpu = ps2_cfg.renderer == PS2_RENDER_CPU;
+    char **nargv = (char **)calloc((size_t)argc + 4u, sizeof *nargv);
+    DIR *d;
+    int n = 0;
+    if (!nargv) return 1;
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--renderer") && i + 1 < argc) { i++; continue; }
+        nargv[n++] = argv[i];
+    }
+    nargv[n++] = (char *)"--renderer";
+    nargv[n++] = (char *)(cpu ? "cpu" : "gpu");
+    nargv[n++] = (char *)"--no-launcher";
+    nargv[n] = NULL;
+    d = opendir("/proc/self/fd");
+    if (d) {
+        struct dirent *e;
+        while ((e = readdir(d)) != NULL) {
+            int fd = atoi(e->d_name);
+            if (fd > 2) fcntl(fd, F_SETFD, FD_CLOEXEC);
+        }
+        closedir(d);
+    }
+    fflush(NULL);
+    execv("/proc/self/exe", nargv);
+    ps2_log("launcher: could not start again (%s); open the game again to draw on the %s",
+            strerror(errno), cpu ? "processor" : "GPU");
+    free(nargv);
+    return 1;
+}
+
 static int dump_disc_sectors(const char *spec) {
     unsigned long lba, count;
     char *end;
@@ -396,6 +430,7 @@ int main(int argc, char **argv) {
     const char *dir = ".";
     const char *disc = NULL;
     const char *undub = NULL, *jp_disc = NULL, *read_sectors = NULL, *subs = NULL;
+    const char *renderer = NULL;
     int want_video = 1, want_profile = 0, want_vif_test = 0, want_vu_test = 0;
     const char *vu_bench = NULL;
     u32 vu_bench_reps = 5;
@@ -428,6 +463,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--undub") && i + 1 < argc) undub = argv[++i];
         else if (!strcmp(argv[i], "--jp-disc") && i + 1 < argc) jp_disc = argv[++i];
         else if (!strcmp(argv[i], "--subs") && i + 1 < argc) subs = argv[++i];
+        else if (!strcmp(argv[i], "--renderer") && i + 1 < argc) renderer = argv[++i];
         else if (!strcmp(argv[i], "--subs-test")) return ps2_subs_selftest() ? 1 : 0;
         else if (!strcmp(argv[i], "--i18n-test")) return ps2_i18n_selftest();
         else if (!strcmp(argv[i], "--read-sectors") && i + 1 < argc)
@@ -484,6 +520,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--help")) {
             printf("usage: %s [--data DIR] [--disc ISO-or-DIR]\n"
                    "          [--undub OVERLAY --jp-disc ISO] [--subs FILE]\n"
+                   "          [--renderer gpu|cpu]\n"
                    "          [--read-sectors LBA:COUNT:FILE]\n"
                    "          [--vblanks N] [--watchdog N] [--seconds S]\n"
                    "          [--novideo] [--hidden] [--no-launcher] [--verbose] [--profile]\n"
@@ -501,6 +538,8 @@ int main(int argc, char **argv) {
                    "  --subs        draw the subtitles of FILE instead of the\n"
                    "                repository's subs/es.tsv; --subs-test checks\n"
                    "                the timing and exits\n"
+                   "  --renderer    draw on the GPU or on the processor (Vulkan through\n"
+                   "                Mesa's lavapipe); saved as [graphics] renderer\n"
                    "  --no-launcher start the game at once; the settings screen before\n"
                    "                it is also skipped with --hidden, --vblanks and a\n"
                    "                PS2_PAD_SCRIPT or PS2_PAD_PLAY run\n"
@@ -588,7 +627,8 @@ int main(int argc, char **argv) {
     if (want_vu_test) return ps2_vu_selftest();
     if (vu_bench) return ps2_vu_bench(vu_bench, vu_bench_reps);
     if (want_vk_test)
-        return ps2_vk_handoff_selftest() | ps2_vk_texstore_selftest();
+        return ps2_vk_handoff_selftest() | ps2_vk_texstore_selftest()
+             | ps2_video_device_selftest();
     ps2_ipu_init();
     ps2_sif_init();
     ps2_sif_hle_init();
@@ -619,6 +659,14 @@ int main(int argc, char **argv) {
         ps2_cfg.voices = PS2_VOICES_JAPANESE;
     }
     if (subs) ps2_settings_set_path(ps2_cfg.subs_file, subs);
+    if (renderer) {
+        if (!strcmp(renderer, "cpu")) ps2_cfg.renderer = PS2_RENDER_CPU;
+        else if (!strcmp(renderer, "gpu")) ps2_cfg.renderer = PS2_RENDER_GPU;
+        else {
+            fprintf(stderr, "--renderer takes gpu or cpu\n");
+            return 1;
+        }
+    }
     if (ps2_subs_load(ps2_settings_subs_path()) != 0) {
         if (subs) return 1;
         ps2_log("warning: running without subtitles");
@@ -646,6 +694,12 @@ int main(int argc, char **argv) {
             ps2_log("launcher: closed without starting the game");
             if (want_video) ps2_video_shutdown();
             return 0;
+        }
+        if (ps2_video_renderer_restart()) {
+            ps2_log("launcher: starting again to draw on the %s",
+                    ps2_cfg.renderer == PS2_RENDER_CPU ? "processor" : "GPU");
+            ps2_video_shutdown();
+            return relaunch_without_launcher(argc, argv);
         }
         if (open_disc(ps2_ui_launcher_state() == PS2_LAUNCH_PLAY
                       && ps2_cfg.voices == PS2_VOICES_JAPANESE) != 0) {
