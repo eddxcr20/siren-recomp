@@ -1,69 +1,78 @@
 # Siren Recomp
 
-A native Linux port of **Forbidden Siren** (PS2, 2003) by static recompilation:
-the game's Emotion Engine executable is translated to C and runs on a runtime
-that replaces the rest of the console (GS on Vulkan, VU1, VIF/DMA, IPU, SPU2
-and IOP, CD-ROM, pad and memory card). The repository also holds the undub
-tools the project started from.
+Port nativo para Linux de **Forbidden Siren** (PS2, 2003) por recompilación
+estática: el ejecutable del Emotion Engine del juego se traduce a C y corre
+sobre un runtime que reemplaza el resto de la consola (GS sobre Vulkan, VU1,
+VIF/DMA, IPU, SPU2 e IOP, CD-ROM, control y tarjeta de memoria). El
+repositorio también guarda las herramientas del undub con las que empezó el
+proyecto.
 
-Based on the PAL Spain release (SCES-52330); other releases are not supported
-yet. No game data is included: you need your own copy of the game.
+Hecho a partir de la versión PAL España (SCES-52330), la única soportada: es
+un proyecto para quienes juegan en español. No incluye datos del juego:
+necesitas tu propia copia.
 
-## Status
+## Estado
 
-The PAL Spain release (SCES-52330) boots, plays its FMVs with sound, takes a
-controller, saves to the memory card, and scenario 01 can be played from
-start to end. It is not finished: expect graphical glitches, and use your own
-judgement before trusting it with a long playthrough.
+La versión PAL España (SCES-52330) arranca, reproduce sus películas con
+sonido, acepta control, guarda en la tarjeta de memoria y el escenario 01 se
+puede jugar de principio a fin. No está terminado: espera fallos gráficos y
+usa tu criterio antes de confiarle una partida larga.
 
-Roadmap:
+Hoja de ruta:
 
-- [x] **F0 Feasibility**: reference tools, recompiler coverage of the
-  executable, census of the hardware the game uses.
-- [x] **F1 Boot without graphics**: recompiled code on a high-level kernel
-  reaches the title screen.
-- [x] **F2 Image**: the emulated GS draws the title and the menus.
-- [x] **F3 VU1**: the game's VU1 microprogram is interpreted, then recompiled
-  to native code.
-- [x] **F4 FMV, audio, input and memory card**.
-- [x] **F5 Playable**: scenario 01 can be played from start to end.
-- [ ] **Launcher and controls**
-  - [ ] A launcher to change the graphics settings before starting
-  - [ ] Keyboard and mouse play
-  - [ ] Keyboard and controller rebinding from the launcher
-  - [ ] GPU (Vulkan) or CPU (software) rendering, chosen in the launcher
-- [ ] **F6 Japanese voices with subtitles** (the original goal)
-  - [x] Japanese audio in FMVs, in-engine scenes and sight-jacking
-  - [x] Spanish subtitles timed to the Japanese audio
-  - [ ] 60 Hz and widescreen options
-  - [ ] A full playthrough with Japanese voices and subtitles, with a list
-    of known issues
-- [ ] **F7 Distribution**: one tool that checks your ISOs and builds the port.
-- [ ] **Native renderer** (optional): draw the geometry and the UI natively
-  in Vulkan instead of through the emulated GS.
+- [x] **F0 Viabilidad**: herramientas de referencia, cobertura del
+  recompilador sobre el ejecutable, censo del hardware que usa el juego.
+- [x] **F1 Arranque sin gráficos**: el código recompilado sobre un kernel de
+  alto nivel llega a la pantalla de título.
+- [x] **F2 Imagen**: el GS emulado dibuja el título y los menús.
+- [x] **F3 VU1**: el microprograma VU1 del juego se interpreta y después se
+  recompila a código nativo.
+- [x] **F4 Películas, audio, controles y tarjeta de memoria**.
+- [x] **F5 Jugable**: el escenario 01 se puede jugar de principio a fin.
+- [ ] **Lanzador y controles**
+  - [x] Un lanzador para cambiar los ajustes gráficos antes de empezar
+  - [x] Subtítulos en el lanzador: tamaño y activar o desactivar
+  - [ ] Jugar con teclado y mouse
+  - [ ] Reasignar teclado y control desde el lanzador
+  - [ ] Renderizado por GPU (Vulkan) o por CPU (software), a elegir en el
+    lanzador
+- [ ] **F6 Voces japonesas con subtítulos** (el objetivo original)
+  - [x] Audio japonés en películas, escenas del motor y vista ajena
+  - [x] Subtítulos en español sincronizados con el audio japonés
+  - [ ] Opciones de 60 Hz y pantalla ancha
+  - [ ] Una partida completa con voces japonesas y subtítulos, con una lista
+    de problemas conocidos
+- [ ] **F7 Distribución**: una herramienta que revisa tus ISOs y compila el
+  port.
+- [ ] **Renderizador nativo** (opcional): dibujar la geometría y la interfaz
+  directamente en Vulkan en vez de pasar por el GS emulado.
 
-## Requirements
+## Requisitos
 
-- Linux on x86-64
-- A GPU with Vulkan 1.3
-- CMake 3.20 or newer, a C23 compiler (GCC 14+ or Clang 18+) and a C++17 one
-- Vulkan headers and loader, `glslc` (shaderc), SDL3 and `pkg-config`
-- Python 3.10 or newer
-- Your ISO of Forbidden Siren, PAL Spain (SCES-52330). Other releases are not
-  supported yet: `config/` describes that one executable.
-- Optional: PCSX2 (`pcsx2-qt`) for the comparison tools in `tools/pcsx2ref`
+- Linux en x86-64
+- Una GPU con Vulkan 1.3
+- CMake 3.20 o más nuevo, un compilador de C23 (GCC 14+ o Clang 18+) y uno de
+  C++17
+- Cabeceras y cargador de Vulkan, `glslc` (shaderc), SDL3 y `pkg-config`
+- Python 3.10 o más nuevo
+- Tu ISO de Forbidden Siren, PAL España (SCES-52330). `config/` describe ese
+  ejecutable y ningún otro.
+- Opcional: `ffmpeg`, para que el lanzador muestre el logo y las demos del
+  juego, y SIREN (Japón, SCPS-15053) para las voces japonesas
+- Opcional: PCSX2 (`pcsx2-qt`) para las herramientas de comparación de
+  `tools/pcsx2ref`
 
-## Building
+## Compilar
 
-Everything generated from your copy of the game goes under `work/`, which is
-ignored by git. Never publish it: it is derived from the game's code.
+Todo lo que se genera a partir de tu copia del juego va en `work/`, que git
+ignora. Nunca lo publiques: se deriva del código del juego.
 
 ```sh
-# 1. Take the EE executable out of your ISO
+# 1. Saca el ejecutable del EE de tu ISO
 mkdir -p work
-bsdtar -xOf "/path/to/Forbidden Siren (Spain).iso" SCES_523.30 > work/SCES_523.30
+bsdtar -xOf "/ruta/a/Forbidden Siren (Spain).iso" SCES_523.30 > work/SCES_523.30
 
-# 2. Recompile the EE code
+# 2. Recompila el código del EE
 cd tools
 python3 -m ps2recomp ../work/SCES_523.30 -o ../work/generated \
     --game ../config/SCES_523.30.json \
@@ -71,177 +80,194 @@ python3 -m ps2recomp ../work/SCES_523.30 -o ../work/generated \
     --symbols ../config/SCES_523.30.manual_symbols.json \
     --overrides ../config/SCES_523.30.overrides.json
 
-# 3. Recompile the VU1 microprogram
+# 3. Recompila el microprograma VU1
 python3 -m vumicro recomp ../work/SCES_523.30 --at 0x226400 \
     -o ../work/generated/ps2_vu1_siren_a.c --name siren_vu1_a \
     --entry 0x10 --entry 0x30 --entry 0x548 --entry 0x5C8
 cd ..
 
-# 4. Build the runtime and the game
+# 4. Compila el runtime y el juego
 cmake -S runtime -B work/runtime-build
 cmake --build work/runtime-build -j
 ```
 
-## Running
+## Jugar
 
 ```sh
 cd work/runtime-build
-./siren --data ../generated --disc "/path/to/Forbidden Siren (Spain).iso"
+./siren --data ../generated
 ```
 
-### Japanese voices
+Se abre el lanzador. En **Archivos del juego** eliges la imagen del disco
+español con el diálogo de archivos del sistema; el lanzador la reconoce por su
+ejecutable y la recuerda para la próxima vez. También puedes darla al
+arrancar, y entonces manda sobre la guardada:
 
-The port plays the PAL Spain release as it is by default. With your copy of
-SIREN (Japan, SCPS-15053) as well, it can play with the Japanese voices and
-keep the Spanish text. Neither ISO is changed or copied: `tools/overlay.py`
-writes a small overlay (about 11 MB, three minutes) that says which bytes of
-the undub come from each disc, and the port reads both discs through it.
+```sh
+./siren --data ../generated --disc "/ruta/a/Forbidden Siren (Spain).iso"
+```
 
-In the launcher, open **Game files**, pick **Japanese** under Voices, choose
-the Japanese disc and press **Prepare the Japanese voices** (or **Prepare
-voices** where Play was): it runs that build with `python3` and keeps the
-overlay as `undub.ovl` next to the settings file. By hand, and to start
-without the launcher:
+### Voces japonesas
+
+Por defecto el port juega la versión PAL España tal como salió. Si además
+tienes SIREN (Japón, SCPS-15053), puede jugar con las voces japonesas y
+conservar el texto en español. Ninguna ISO se modifica ni se copia:
+`tools/overlay.py` escribe un overlay pequeño (unos 11 MB, tres minutos) que
+dice qué bytes del undub vienen de cada disco, y el port lee los dos discos a
+través de él.
+
+En el lanzador, abre **Archivos del juego**, elige **Japonés** en Voces, elige
+el disco japonés y pulsa **Preparar las voces japonesas** (o **Preparar
+voces**, donde estaba Jugar): corre esa preparación con `python3` y guarda el
+overlay como `undub.ovl` junto al archivo de configuración. A mano, y para
+arrancar sin el lanzador:
 
 ```sh
 cd tools
-python3 overlay.py build --es-iso "/path/to/Forbidden Siren (Spain).iso" \
-    --jp-iso "/path/to/Siren (Japan).iso" -o ../work/undub.ovl
+python3 overlay.py build --es-iso "/ruta/a/Forbidden Siren (Spain).iso" \
+    --jp-iso "/ruta/a/Siren (Japan).iso" -o ../work/undub.ovl
 cd ../work/runtime-build
-./siren --data ../generated --disc "/path/to/Forbidden Siren (Spain).iso" \
-    --undub ../undub.ovl --jp-disc "/path/to/Siren (Japan).iso"
+./siren --data ../generated --disc "/ruta/a/Forbidden Siren (Spain).iso" \
+    --undub ../undub.ovl --jp-disc "/ruta/a/Siren (Japan).iso"
 ```
 
-`overlay.py check` compares the overlaid disc with the files `build.py`
-writes, and `overlay.py extract` writes one file of it.
+`overlay.py check` compara el disco con overlay contra los archivos que
+escribe `build.py`, y `overlay.py extract` escribe un archivo de él.
 
-### Spanish subtitles
+### Subtítulos en español
 
-Neither release has dialogue subtitles. The port can draw them over the
-Japanese voices: the text is transcribed from the Spanish dub and each line
-is timed to the Japanese speech. The lines the Spanish release left in
-Japanese (most generic shibito voices) have no subtitles yet.
+Ninguna de las dos versiones tiene subtítulos de los diálogos. El port puede
+dibujarlos sobre las voces japonesas: el texto se transcribe del doblaje
+español y cada línea se sincroniza con el habla japonesa. Las líneas que la
+versión española dejó en japonés (casi todas las voces genéricas de los
+shibito) todavía no tienen subtítulo.
 
-The text is made from your copy of the game, on your machine, and stays under
-`work/`. Making it needs both discs extracted, ffmpeg, Docker with an NVIDIA
-GPU, the `ghcr.io/ggml-org/whisper.cpp:main-cuda` image and, in one folder,
-the whisper.cpp models `ggml-large-v3-turbo.bin` and `ggml-silero-v5.1.2.bin`.
-The containers run without network access.
+El texto se hace a partir de tu copia del juego, en tu máquina, y se queda en
+`work/`. Hacerlo necesita los dos discos extraídos, ffmpeg, Docker con una GPU
+NVIDIA, la imagen `ghcr.io/ggml-org/whisper.cpp:main-cuda` y, en una misma
+carpeta, los modelos de whisper.cpp `ggml-large-v3-turbo.bin` y
+`ggml-silero-v5.1.2.bin`. Los contenedores corren sin acceso a la red.
 
 ```sh
 cd tools
-python3 siren.py extract "/path/to/Forbidden Siren (Spain).iso" "*" ../work/es
-python3 siren.py extract "/path/to/Siren (Japan).iso" "*" ../work/jp
+python3 siren.py extract "/ruta/a/Forbidden Siren (Spain).iso" "*" ../work/es
+python3 siren.py extract "/ruta/a/Siren (Japan).iso" "*" ../work/jp
 python3 voices.py inventory
 python3 voices.py extract
 python3 voices.py extract --japanese --root ../work/jp -o ../work/subs/audio_jp --kinds demo,movie
-python3 voices.py transcribe --models /path/to/models
-python3 voices.py segments --models /path/to/models --audio ../work/subs/audio_es
-python3 voices.py segments --models /path/to/models --audio ../work/subs/audio_jp
+python3 voices.py transcribe --models /ruta/a/modelos
+python3 voices.py segments --models /ruta/a/modelos --audio ../work/subs/audio_es
+python3 voices.py segments --models /ruta/a/modelos --audio ../work/subs/audio_jp
 python3 subtitles.py chunks
-python3 voices.py transcribe --models /path/to/models --audio ../work/subs/audio_es_chunks
+python3 voices.py transcribe --models /ruta/a/modelos --audio ../work/subs/audio_es_chunks
 python3 subtitles.py build
 cd ../work/runtime-build
-./siren --data ../generated --disc "/path/to/Forbidden Siren (Spain).iso" \
-    --undub ../undub.ovl --jp-disc "/path/to/Siren (Japan).iso" --subs ../subs/es.tsv
+./siren --data ../generated --disc "/ruta/a/Forbidden Siren (Spain).iso" \
+    --undub ../undub.ovl --jp-disc "/ruta/a/Siren (Japan).iso" --subs ../subs/es.tsv
 ```
 
-The transcription takes about half an hour on an RTX 4060. `subtitles.py
-build` writes `es.tsv` for the port and `es.json` to review, with the
-Japanese speech that got no Spanish line. Each line is one of Whisper's
-segments, cut only at sentence ends with a pause or when it is too long for
-two rows, and a segment that starts in lowercase continues the line before.
+La transcripción tarda una media hora en una RTX 4060. `subtitles.py build`
+escribe `es.tsv` para el port y `es.json` para revisar, con el habla japonesa
+que se quedó sin línea en español. Cada línea es un segmento de Whisper,
+cortado solo en finales de oración con pausa o cuando no cabe en dos
+renglones, y un segmento que empieza en minúscula continúa la línea anterior.
+El archivo de subtítulos queda guardado en la configuración después de la
+primera vez que lo das con `--subs`.
 
-Whisper makes mistakes, proper names above all, so the lines are checked by
-ear while playing, without reading ahead. Run the port with `--subs` and
-`PS2_TRACE_SUBS=1`, keeping each run's log in `work/dialogos/registro/`
-(named `port-YYYYMMDD-HHMMSS.log`). `subtitles.py review` then writes, for
-each log, `work/dialogos/partidas/<date time>/` with what was heard in that
-run for the first time, in the order it played: the Spanish audio at the
-game's rate (`voices.py extract --rate 0 -o ../work/subs/audio_es_full`
-first) and `revision.csv` (UTF-8 with BOM), one row per subtitle with its
-audio file, the second it starts in it and Whisper's text. What has not been
-heard yet waits in `work/dialogos/.pendiente/`. In the `corrección` column a
-text replaces the line, `-` drops it, `+` joins it to the row above, whose
-text then covers both, and `text | text` splits it in two. `build` applies
-every sheet (`--review`) and lists the corrections that no longer match any
-line and every comment; `review` keeps what the sheets already have. The
-variants of a voice take the text of its close (`c`) take, which is the one
-corrected.
+Whisper se equivoca, sobre todo con los nombres propios, así que las líneas
+se revisan de oído mientras se juega, sin leer por adelantado. Corre el port
+con `--subs` y `PS2_TRACE_SUBS=1`, y guarda el registro de cada partida en
+`work/dialogos/registro/` (con nombre `port-AAAAMMDD-HHMMSS.log`).
+`subtitles.py review` escribe entonces, por cada registro,
+`work/dialogos/partidas/<fecha hora>/` con lo que se oyó por primera vez en
+esa partida, en el orden en que sonó: el audio español a la frecuencia del
+juego (antes, `voices.py extract --rate 0 -o ../work/subs/audio_es_full`) y
+`revision.csv` (UTF-8 con BOM), una fila por subtítulo con su archivo de
+audio, el segundo en que empieza en él y el texto de Whisper. Lo que todavía
+no se ha oído espera en `work/dialogos/.pendiente/`. En la columna
+`corrección`, un texto reemplaza la línea, `-` la quita, `+` la une a la fila
+de arriba, cuyo texto pasa a cubrir las dos, y `texto | texto` la parte en
+dos. `build` aplica todas las hojas (`--review`) y lista las correcciones que
+ya no coinciden con ninguna línea y todos los comentarios; `review` conserva
+lo que ya tienen las hojas. Las variantes de una voz toman el texto de su
+toma cercana (`c`), que es la que se corrige.
 
-### Launcher and in game
+### Lanzador y dentro del juego
 
-- The port opens on a launcher: **Play**, and pages for graphics, subtitles
-  (on or off, and their size), keyboard and controller bindings, dead zones,
-  and the game files: the discs (chosen with the system's file dialog and
-  checked by their serial) and Spanish or Japanese voices. Command-line
-  paths take the place of the saved ones. Settings apply as they change and are kept in
-  `siren_settings.ini` next to the executable (`PS2_SETTINGS_FILE` keeps
-  them elsewhere). If `ffmpeg` is installed, the launcher shows the title
-  logo and the attract-mode demos from your disc behind it; nothing is
-  written to disk. `--no-launcher` starts the game at once; runs with
-  `--hidden`, `--vblanks`, `PS2_PAD_SCRIPT` or `PS2_PAD_PLAY` skip it as well.
-- The launcher and the F4 menu are in Spanish, the only language: the port
-  is for the PAL Spain release and its players. Every text of the interface
-  is a string id in `runtime/include/ps2_i18n.h` with its Spanish text in
-  `runtime/src/ps2_lang_es.c`; another language would be one more catalog,
-  and `./siren --i18n-test` checks that none is missing.
-- Controllers are read through SDL3 and can be plugged in while it runs.
-- **F4** opens the same settings in game. **F11** or **Alt+Enter** toggles
-  full screen; **Esc** quits.
-- The memory card is a file in `saves/` under the working directory; set
-  `PS2_SAVE_DIR` to keep it elsewhere.
-- For bug reports, **F8** writes a full machine snapshot to `out/snap_NNN/`
-  and **F7** logs every draw of the next frame.
+- El port abre un lanzador: **Jugar**, y páginas de gráficos, subtítulos
+  (activar o desactivar, y su tamaño), asignación de teclado y control, zonas
+  muertas, interfaz (idioma y tamaño del texto) y archivos del juego: los
+  discos y las voces en español o en japonés. Los ajustes se aplican al
+  momento y se guardan en `siren_settings.ini`, junto al ejecutable
+  (`PS2_SETTINGS_FILE` lo guarda en otro lado); las rutas que se dan al
+  arrancar mandan sobre las guardadas. Si `ffmpeg` está instalado, el
+  lanzador muestra detrás el logo del título y las demos de tu disco; no se
+  escribe nada a disco. `--no-launcher` arranca el juego directo, y las
+  corridas con `--hidden`, `--vblanks`, `PS2_PAD_SCRIPT` o `PS2_PAD_PLAY`
+  también se lo saltan.
+- El lanzador y el menú F4 están en español, el único idioma. Cada texto de
+  la interfaz es un identificador en `runtime/include/ps2_i18n.h` con su
+  texto en `runtime/src/ps2_lang_es.c`; otro idioma sería un catálogo más, y
+  `./siren --i18n-test` comprueba que no falte ninguno. El código, sus
+  comentarios y los registros siguen en inglés.
+- Los controles se leen con SDL3 y se pueden conectar mientras corre.
+- **F4** abre los mismos ajustes dentro del juego. **F11** o **Alt+Intro**
+  alterna la pantalla completa; **Esc** sale.
+- La tarjeta de memoria es un archivo en `saves/`, dentro de la carpeta de
+  trabajo; `PS2_SAVE_DIR` la guarda en otro lado.
+- Para reportar fallos, **F8** escribe una instantánea completa de la máquina
+  en `out/snap_NNN/` y **F7** registra cada dibujo del siguiente cuadro.
 
-## Tests
+## Pruebas
 
 ```sh
-# Recompilers, format readers and reference tools
+# Recompiladores, lectores de formatos y herramientas de referencia
 cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
 
-# Runtime self-tests (from work/runtime-build)
+# Autopruebas del runtime (desde work/runtime-build)
 ./siren --gs-test
 ./siren --vu-test
 ./siren --vif-test
 ./siren --vk-test
 ./siren --subs-test
 ./siren --i18n-test
-./siren --data ../generated --disc "/path/to/the.iso" --hle-test
+./siren --data ../generated --disc "/ruta/a/la.iso" --hle-test
 ```
 
-## Layout
+## Estructura
 
-- `config/`: what the recompiler needs to know about SCES_523.30 (code
-  ranges, function names, functions replaced by the runtime).
-- `tools/ps2recomp/`: the EE (R5900) recompiler, ELF to C.
-- `tools/vumicro/`: VU1 microcode disassembler, hazard checker and recompiler.
-- `tools/pcsx2ref/`: runs PCSX2 as a reference (traces, savestates, RAM and
-  frame comparisons over PINE).
-- `tools/*.py`: readers for the game's formats (SIREN.TBL, SLDI, PSS, ADPCM),
-  the undub tools, and the subtitle tools (`voices.py`, `subtitles.py`).
-- `runtime/`: the console runtime. The IOP runs on ps2xIOP.
+- `config/`: lo que el recompilador necesita saber de SCES_523.30 (rangos de
+  código, nombres de funciones, funciones que reemplaza el runtime).
+- `tools/ps2recomp/`: el recompilador del EE (R5900), de ELF a C.
+- `tools/vumicro/`: desensamblador, revisor de riesgos y recompilador del
+  microcódigo VU1.
+- `tools/pcsx2ref/`: corre PCSX2 como referencia (trazas, savestates y
+  comparaciones de RAM y de cuadros por PINE).
+- `tools/*.py`: lectores de los formatos del juego (SIREN.TBL, SLDI, PSS,
+  ADPCM), las herramientas del undub y las de subtítulos (`voices.py`,
+  `subtitles.py`).
+- `runtime/`: el runtime de la consola. El IOP corre sobre ps2xIOP.
 
-## Undub tools
+## Herramientas del undub
 
-Before the port, the project built an undub: the PAL Spain release with the
-Japanese voices, keeping the Spanish text. It needs both ISOs. The entry points
-are `tools/siren.py` (lists and extracts the files indexed by SIREN.TBL),
-`tools/build.py` and `tools/verify.py`; each takes `--help`. `build.py` reads
-both ISOs directly (`--jp-iso`) or trees extracted with `siren.py extract`.
+Antes del port, el proyecto hizo un undub: la versión PAL España con las
+voces japonesas, conservando el texto en español. Necesita las dos ISOs. Los
+puntos de entrada son `tools/siren.py` (lista y extrae los archivos que indexa
+SIREN.TBL), `tools/build.py` y `tools/verify.py`; todos aceptan `--help`.
+`build.py` lee las dos ISOs directamente (`--jp-iso`) o árboles extraídos con
+`siren.py extract`.
 
-## Credits and license
+## Créditos y licencia
 
-Licensed under the GNU General Public License v3 (see `LICENSE`).
+Con licencia GNU General Public License v3 (ver `LICENSE`).
 
-- The runtime and the EE recompiler are derived from the
+- El runtime y el recompilador del EE se derivan de
   [Ace Combat 5 static recompilation](https://github.com/sal063/Ace-Combat-5-Static-recompilation)
-  by sal063, under the Apache License 2.0. See `runtime/NOTICE` and
-  `tools/ps2recomp/NOTICE` for what changed.
-- IOP emulation is ps2xIOP from [PS2Recomp](https://github.com/ran-j/PS2Recomp)
-  by ran-j, GPL v3 (`runtime/third_party/ps2xIOP/NOTICE`).
-- Dear ImGui by Omar Cornut, MIT License.
+  de sal063, con licencia Apache 2.0. `runtime/NOTICE` y
+  `tools/ps2recomp/NOTICE` dicen qué cambió.
+- La emulación del IOP es ps2xIOP, de [PS2Recomp](https://github.com/ran-j/PS2Recomp)
+  de ran-j, GPL v3 (`runtime/third_party/ps2xIOP/NOTICE`).
+- Dear ImGui, de Omar Cornut, con licencia MIT.
 
-This project is not affiliated with or endorsed by Sony Interactive
-Entertainment. Forbidden Siren and SIREN are trademarks of their respective
-owners.
+Este proyecto no está afiliado a Sony Interactive Entertainment ni cuenta con
+su respaldo. Forbidden Siren y SIREN son marcas de sus respectivos dueños.

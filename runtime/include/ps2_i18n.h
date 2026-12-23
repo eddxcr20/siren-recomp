@@ -11,6 +11,12 @@ extern "C" {
     X(NAV_SUBTITLES) \
     X(NAV_CONTROLS) \
     X(NAV_GAME) \
+    X(NAV_INTERFACE) \
+    X(IFACE_TITLE) \
+    X(IFACE_FALLBACK) \
+    X(PREVIEW_NO_DISC) \
+    X(PREVIEW_NO_FFMPEG) \
+    X(PREVIEW_LOADING) \
     X(SIDEBAR_LAUNCHER) \
     X(SIDEBAR_MENU) \
     X(PLAY) \

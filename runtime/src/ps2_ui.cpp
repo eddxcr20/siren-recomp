@@ -35,8 +35,8 @@ bool g_cap_armed;
 Uint64 g_cap_start;
 Sint16 g_cap_base[SDL_GAMEPAD_AXIS_COUNT];
 
-enum Page { PAGE_PLAY, PAGE_GRAPHICS, PAGE_SUBTITLES, PAGE_CONTROLS, PAGE_GAME, PAGE_COUNT };
-const ps2_str PAGE_NAMES[PAGE_COUNT] = { S_NAV_PLAY, S_NAV_GRAPHICS, S_NAV_SUBTITLES, S_NAV_CONTROLS, S_NAV_GAME };
+enum Page { PAGE_PLAY, PAGE_GRAPHICS, PAGE_SUBTITLES, PAGE_CONTROLS, PAGE_INTERFACE, PAGE_GAME, PAGE_COUNT };
+const ps2_str PAGE_NAMES[PAGE_COUNT] = { S_NAV_PLAY, S_NAV_GRAPHICS, S_NAV_SUBTITLES, S_NAV_CONTROLS, S_NAV_INTERFACE, S_NAV_GAME };
 int g_page = PAGE_PLAY;
 int g_menu_page = PAGE_GRAPHICS;
 enum { CTRL_KEYBOARD, CTRL_CONTROLLER, CTRL_ANALOG };
@@ -845,7 +845,12 @@ void page_graphics() {
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.saturation * 100.0f));
     if (slider_row(tr(S_SATURATION), tr(S_ADJUST_HELP), v, &ps2_cfg.saturation, 0.0f, 2.0f, 0.01f)) changed(0);
 
-    section(tr(S_SEC_INTERFACE));
+    ImGui::Dummy(ImVec2(0.0f, em()));
+}
+
+void page_interface() {
+    page_title(tr(S_IFACE_TITLE));
+    section(tr(S_SEC_INTERFACE), nullptr, true);
     row(tr(S_LANGUAGE), tr(S_LANGUAGE_HELP), [](float) {
         if (!ImGui::BeginCombo("##lang", ps2_lang_name(ps2_lang_current()))) return false;
         bool done = false;
@@ -860,11 +865,10 @@ void page_graphics() {
         ImGui::EndCombo();
         return done;
     });
+    char v[32];
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.ui_scale * 100.0f));
-    if (slider_row(tr(S_MENU_TEXT), tr(S_MENU_TEXT_HELP),
-                   v, &ps2_cfg.ui_scale, 0.75f, 2.0f, 0.05f))
+    if (slider_row(tr(S_MENU_TEXT), tr(S_MENU_TEXT_HELP), v, &ps2_cfg.ui_scale, 0.75f, 2.0f, 0.05f))
         changed(0);
-    ImGui::Dummy(ImVec2(0.0f, em()));
 }
 
 void page_subtitles() {
@@ -1128,6 +1132,7 @@ void browse(int target, const char *current) {
     FILTERS[1].pattern = "*";
     g_pick_open = true;
     g_pick_error[0] = 0;
+    ps2_log("launcher: file dialog opened for the %s disc", target == PICK_ES ? "Spanish" : "Japanese");
     SDL_ShowOpenFileDialog(pick_done, (void *)(intptr_t)target, g_window, FILTERS, 2,
                            current[0] ? current : nullptr, false);
 }
@@ -1136,7 +1141,10 @@ void poll_pick() {
     const int r = g_pick_ready.exchange(0);
     if (!r) return;
     g_pick_open = false;
-    if (r != 1) return;
+    if (r != 1) {
+        ps2_log("launcher: file dialog closed without a file%s%s", g_pick_error[0] ? ": " : "", g_pick_error);
+        return;
+    }
     const int target = g_pick_target.load();
     ps2_settings_set_path(target == PICK_ES ? ps2_cfg.es_disc : ps2_cfg.jp_disc, g_pick_path);
     changed(0);
@@ -1318,15 +1326,33 @@ void subtitle_sample(ImDrawList *dl, ImVec2 p, float w, float h) {
     dl->AddText(g_sub_font, size, at, IM_COL32(255, 255, 255, 255), SAMPLE, nullptr, wrap);
 }
 
+void preview_placeholder(ImDrawList *dl, ImVec2 p, float w, float h) {
+    const char *text = nullptr;
+    if (!ps2_cfg.es_disc[0] || g_es_check.rc != 0) text = tr(S_PREVIEW_NO_DISC);
+    else if (ps2_lmedia_state() == PS2_MEDIA_NO_FFMPEG) text = tr(S_PREVIEW_NO_FFMPEG);
+    else text = tr(S_PREVIEW_LOADING);
+    if (g_logo_tex) {
+        const float lw = w * 0.7f, lh = lw * (float)g_logo_tex->Height / (float)g_logo_tex->Width;
+        dl->AddImage(g_logo_tex->GetTexRef(), ImVec2(p.x + (w - lw) * 0.5f, p.y + h * 0.32f - lh * 0.5f),
+                     ImVec2(p.x + (w + lw) * 0.5f, p.y + h * 0.32f + lh * 0.5f), ImVec2(0, 0), ImVec2(1, 1),
+                     IM_COL32(255, 255, 255, 120));
+    }
+    const float wrap = w * 0.8f;
+    const ImVec2 dim = ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), FLT_MAX, wrap, text);
+    dl->AddText(nullptr, 0.0f, ImVec2(p.x + (w - dim.x) * 0.5f, p.y + h * 0.55f), u32(MUTED), text, nullptr, wrap);
+}
+
 void help_panel(bool preview, bool sample, const char *fallback_title, const char *fallback) {
     const float w = ImGui::GetContentRegionAvail().x;
-    if (preview && video_ready()) {
+    if (preview) {
         section(tr(S_SEC_PREVIEW), nullptr, true);
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float h = w * 0.75f;
         ImDrawList *dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(p, p + ImVec2(w, h), IM_COL32(0, 0, 0, 255));
-        draw_video_cover(dl, p, p + ImVec2(w, h), 1.0f);
+        dl->AddRectFilled(p, p + ImVec2(w, h), IM_COL32(8, 8, 9, 255));
+        dl->AddRect(p, p + ImVec2(w, h), COL_LINE);
+        if (video_ready()) draw_video_cover(dl, p, p + ImVec2(w, h), 1.0f);
+        else preview_placeholder(dl, p, w, h);
         if (sample && ps2_subs_enabled() && ps2_cfg.subs_on) subtitle_sample(dl, p, w, h);
         ImGui::Dummy(ImVec2(w, h));
         ImGui::Dummy(ImVec2(0.0f, em() * 0.8f));
@@ -1384,6 +1410,7 @@ void settings_page(int page, bool launcher) {
         if (page == PAGE_GRAPHICS) page_graphics();
         else if (page == PAGE_SUBTITLES) page_subtitles();
         else if (page == PAGE_CONTROLS) page_controls();
+        else if (page == PAGE_INTERFACE) page_interface();
         else page_game();
     }
     ImGui::EndChild();
@@ -1399,6 +1426,8 @@ void settings_page(int page, bool launcher) {
                        tr(S_SUBS_FALLBACK));
         else if (page == PAGE_CONTROLS && g_ctrl_tab == CTRL_ANALOG)
             sticks_panel();
+        else if (page == PAGE_INTERFACE)
+            help_panel(false, false, tr(S_IFACE_TITLE), tr(S_IFACE_FALLBACK));
         else if (page == PAGE_CONTROLS)
             help_panel(false, false, tr(S_CONTROLS_TITLE),
                        tr(S_CONTROLS_FALLBACK));
@@ -1557,8 +1586,8 @@ void play_bar(ImVec2 b, bool launcher) {
 }
 
 void shell(bool launcher, ImVec2 pos, ImVec2 size) {
-    static const int LAUNCHER_PAGES[] = { PAGE_PLAY, PAGE_GRAPHICS, PAGE_SUBTITLES, PAGE_CONTROLS, PAGE_GAME };
-    static const int MENU_PAGES[] = { PAGE_GRAPHICS, PAGE_SUBTITLES, PAGE_CONTROLS };
+    static const int LAUNCHER_PAGES[] = { PAGE_PLAY, PAGE_GRAPHICS, PAGE_SUBTITLES, PAGE_CONTROLS, PAGE_INTERFACE, PAGE_GAME };
+    static const int MENU_PAGES[] = { PAGE_GRAPHICS, PAGE_SUBTITLES, PAGE_CONTROLS, PAGE_INTERFACE };
     int *page = launcher ? &g_page : &g_menu_page;
     g_help = g_help_title = nullptr;
     const float side = em() * 13.5f;
@@ -1573,7 +1602,7 @@ void shell(bool launcher, ImVec2 pos, ImVec2 size) {
     if (!launcher) ImGui::PopStyleVar();
     if (open) {
         if (ImGui::BeginChild("side", ImVec2(side, 0.0f), ImGuiChildFlags_NavFlattened))
-            sidebar(page, launcher ? LAUNCHER_PAGES : MENU_PAGES, launcher ? 5 : 3,
+            sidebar(page, launcher ? LAUNCHER_PAGES : MENU_PAGES, launcher ? 6 : 4,
                     launcher ? tr(S_SIDEBAR_LAUNCHER) : tr(S_SIDEBAR_MENU));
         ImGui::EndChild();
         const ImVec2 a(pos.x + side, pos.y), b(pos.x + size.x, pos.y + size.y);

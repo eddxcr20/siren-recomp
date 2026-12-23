@@ -11,6 +11,7 @@
 
 void ps2_lmedia_start(const char *es_disc) {}
 void ps2_lmedia_stop(void) {}
+int  ps2_lmedia_state(void) { return PS2_MEDIA_NO_FFMPEG; }
 int  ps2_lmedia_take_frame(uint8_t *rgba, unsigned *serial, float *fade) { return 0; }
 int  ps2_lmedia_take_logo(uint8_t **rgba, int *w, int *h) { return 0; }
 int  ps2_lmedia_build_overlay(const char *es_disc, const char *jp_disc, const char *out) { return -1; }
@@ -49,6 +50,7 @@ typedef struct {
 static pthread_t media_thread;
 static int media_live;
 static volatile int media_stop;
+static volatile int media_no_ffmpeg;
 static pthread_mutex_t media_lock = PTHREAD_MUTEX_INITIALIZER;
 static pid_t media_child = -1;
 static char media_disc[1024];
@@ -323,6 +325,7 @@ static void *media_main(void *arg) {
     for (u32 i = 0; i < PS2_SIREN_TBL_BYTES; i++) tbl[i] ^= 0xFFu;
     if (decode(tbl, "movie\\title00.pss", "10", 1, logo_sink) == -2) {
         ps2_log("launcher: ffmpeg is not available, so there is no title art or background movie");
+        media_no_ffmpeg = 1;
         free(tbl);
         return NULL;
     }
@@ -343,6 +346,7 @@ void ps2_lmedia_start(const char *es_disc) {
     pthread_mutex_unlock(&media_lock);
     if (!front) return;
     media_stop = 0;
+    media_no_ffmpeg = 0;
     media_live = pthread_create(&media_thread, NULL, media_main, NULL) == 0;
     if (media_live) ps2_log("launcher: title art and background movies from '%s' (%s), decoded by ffmpeg",
                             es_disc, serial);
@@ -356,6 +360,11 @@ void ps2_lmedia_stop(void) {
     pthread_mutex_unlock(&media_lock);
     pthread_join(media_thread, NULL);
     media_live = 0;
+}
+
+int ps2_lmedia_state(void) {
+    if (media_no_ffmpeg) return PS2_MEDIA_NO_FFMPEG;
+    return media_live ? PS2_MEDIA_RUNNING : PS2_MEDIA_NONE;
 }
 
 int ps2_lmedia_take_frame(uint8_t *rgba, unsigned *serial, float *fade) {
