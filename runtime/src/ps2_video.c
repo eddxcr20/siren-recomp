@@ -7,6 +7,7 @@
 #include "ps2_vk_handoff.h"
 #include "ps2_settings.h"
 #include "ps2_ui.h"
+#include "ps2_i18n.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -4340,10 +4341,10 @@ static void update_title(void) {
     if (last_ms == 0) { last_ms = now; last_frames = stat_frames;
                         last_dropped = stat_dropped; last_fields = fields;
                         return; }
-    snprintf(buf, sizeof(buf), "%s  -  %.0f fields/s, %.0f fps%s",
+    snprintf(buf, sizeof(buf), ps2_tr(S_TITLE_FMT),
              window_title, (double)(fields - last_fields) / dt,
              (double)(stat_frames - last_frames) / dt,
-             stat_dropped > last_dropped ? ", renderer behind" : "");
+             stat_dropped > last_dropped ? ps2_tr(S_TITLE_BEHIND) : "");
     SDL_SetWindowTitle(window, buf);
     last_ms = now;
     last_frames = stat_frames;

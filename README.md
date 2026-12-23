@@ -181,6 +181,11 @@ corrected.
   logo and the attract-mode demos from your disc behind it; nothing is
   written to disk. `--no-launcher` starts the game at once; runs with
   `--hidden`, `--vblanks`, `PS2_PAD_SCRIPT` or `PS2_PAD_PLAY` skip it as well.
+- The launcher and the F4 menu are in Spanish, the only language: the port
+  is for the PAL Spain release and its players. Every text of the interface
+  is a string id in `runtime/include/ps2_i18n.h` with its Spanish text in
+  `runtime/src/ps2_lang_es.c`; another language would be one more catalog,
+  and `./siren --i18n-test` checks that none is missing.
 - Controllers are read through SDL3 and can be plugged in while it runs.
 - **F4** opens the same settings in game. **F11** or **Alt+Enter** toggles
   full screen; **Esc** quits.
@@ -201,6 +206,7 @@ cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
 ./siren --vif-test
 ./siren --vk-test
 ./siren --subs-test
+./siren --i18n-test
 ./siren --data ../generated --disc "/path/to/the.iso" --hle-test
 ```
 

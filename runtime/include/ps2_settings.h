@@ -73,6 +73,7 @@ typedef struct ps2_settings {
     char  jp_disc[PS2_PATH_MAX];
     char  overlay[PS2_PATH_MAX];
     char  subs_file[PS2_PATH_MAX];
+    char  language[16];
 } ps2_settings;
 
 extern ps2_settings ps2_cfg;

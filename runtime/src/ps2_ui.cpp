@@ -1,5 +1,6 @@
 #define IMGUI_DEFINE_MATH_OPERATORS
 #include "ps2_ui.h"
+#include "ps2_i18n.h"
 #include "ps2_launcher_media.h"
 #include "ps2_settings.h"
 #include "ps2_subs.h"
@@ -35,7 +36,7 @@ Uint64 g_cap_start;
 Sint16 g_cap_base[SDL_GAMEPAD_AXIS_COUNT];
 
 enum Page { PAGE_PLAY, PAGE_GRAPHICS, PAGE_SUBTITLES, PAGE_CONTROLS, PAGE_GAME, PAGE_COUNT };
-const char *const PAGE_NAMES[PAGE_COUNT] = { "Play", "Graphics", "Subtitles", "Controls", "Game files" };
+const ps2_str PAGE_NAMES[PAGE_COUNT] = { S_NAV_PLAY, S_NAV_GRAPHICS, S_NAV_SUBTITLES, S_NAV_CONTROLS, S_NAV_GAME };
 int g_page = PAGE_PLAY;
 int g_menu_page = PAGE_GRAPHICS;
 enum { CTRL_KEYBOARD, CTRL_CONTROLLER, CTRL_ANALOG };
@@ -83,6 +84,8 @@ const ImU32 COL_FIELD = IM_COL32(29, 29, 30, 255);
 const ImU32 COL_FIELD_HI = IM_COL32(37, 36, 36, 255);
 const ImU32 COL_KNOB_OFF = IM_COL32(58, 57, 57, 255);
 const ImU32 COL_SELECTED = IM_COL32(66, 22, 18, 255);
+
+const char *tr(ps2_str id) { return ps2_tr(id); }
 
 float em() { return ImGui::GetFontSize(); }
 ImU32 u32(const ImVec4 &c, float a = 1.0f) { return ImGui::GetColorU32(ImVec4(c.x, c.y, c.z, c.w * a)); }
@@ -401,7 +404,7 @@ bool row(const char *label, const char *help, F &&control, float width = 0.0f) {
 bool toggle(bool *v, float width) {
     const float fh = ImGui::GetFrameHeight();
     const float th = fh * 0.72f, tw = th * 1.85f;
-    const float tx = ImGui::CalcTextSize("Off").x;
+    const float tx = std::fmax(ImGui::CalcTextSize(tr(S_YES)).x, ImGui::CalcTextSize(tr(S_NO)).x);
     const float gap = em() * 0.6f;
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
     const ImVec2 p(p0.x + width - tw - gap - tx, p0.y);
@@ -416,7 +419,7 @@ bool toggle(bool *v, float width) {
     const float r = th * 0.5f - 3.0f;
     dl->AddCircleFilled(ImVec2(a.x + th * 0.5f + (tw - th) * t, a.y + th * 0.5f), r, IM_COL32(238, 236, 232, 255), 24);
     dl->AddText(ImVec2(b.x + gap, p.y + (fh - ImGui::GetTextLineHeight()) * 0.5f),
-                u32(*v ? TEXT : MUTED), *v ? "On" : "Off");
+                u32(*v ? TEXT : MUTED), *v ? tr(S_YES) : tr(S_NO));
     return pressed;
 }
 
@@ -427,12 +430,12 @@ bool toggle_row(const char *label, const char *help, int *setting) {
     return true;
 }
 
-bool combo(const char *id, int *value, const char *const *items, int n) {
+bool combo(const char *id, int *value, const ps2_str *items, int n) {
     bool done = false;
-    if (ImGui::BeginCombo(id, items[*value < n && *value >= 0 ? *value : 0])) {
+    if (ImGui::BeginCombo(id, tr(items[*value < n && *value >= 0 ? *value : 0]))) {
         for (int i = 0; i < n; i++) {
             const bool sel = i == *value;
-            if (ImGui::Selectable(items[i], sel)) {
+            if (ImGui::Selectable(tr(items[i]), sel)) {
                 *value = i;
                 done = true;
             }
@@ -443,7 +446,7 @@ bool combo(const char *id, int *value, const char *const *items, int n) {
     return done;
 }
 
-bool combo_row(const char *label, const char *help, int *value, const char *const *items, int n) {
+bool combo_row(const char *label, const char *help, int *value, const ps2_str *items, int n) {
     return row(label, help, [&](float) { return combo("##c", value, items, n); });
 }
 
@@ -547,29 +550,27 @@ void muted_wrapped(const char *text) {
 
 void env_note(const char *var, const char *what) {
     const char *v = getenv(var);
-    if (v && *v) ImGui::TextColored(WARN, "%s=%s is set and %s.", var, v, what);
+    if (v && *v) ImGui::TextColored(WARN, tr(S_ENV_NOTE), var, v, what);
 }
 
-const char *const WINDOW_MODES[] = { "Windowed", "Borderless fullscreen", "Exclusive fullscreen" };
+const ps2_str WINDOW_MODES[] = { S_WIN_WINDOWED, S_WIN_BORDERLESS, S_WIN_EXCLUSIVE };
 
 struct WinSize { int w, h; const char *tag; };
 const WinSize WIN_SIZES[] = {
-    { 640, 448, "1x, native" }, { 1280, 896, "2x" }, { 1920, 1344, "3x" }, { 2560, 1792, "4x" },
+    { 640, 448, "1x" }, { 1280, 896, "2x" }, { 1920, 1344, "3x" }, { 2560, 1792, "4x" },
     { 1280, 720, "720p" }, { 1600, 900, "" }, { 1920, 1080, "1080p" },
     { 2560, 1440, "1440p" }, { 3840, 2160, "4K" },
 };
 
 void window_rows() {
-    if (combo_row("Window mode",
-                  "Borderless covers the screen at the desktop resolution and switches instantly. "
-                  "Exclusive changes the display mode itself. F11 or Alt+Enter toggles fullscreen "
-                  "with whichever of the two you picked last.",
+    if (combo_row(tr(S_WINDOW_MODE),
+                  tr(S_WINDOW_MODE_HELP),
                   &ps2_cfg.window_mode, WINDOW_MODES, 3)) {
         if (ps2_cfg.window_mode != PS2_WIN_WINDOWED) ps2_cfg.fullscreen_type = ps2_cfg.window_mode;
         changed(PS2_CFG_WINDOW);
     }
     if (ps2_cfg.window_mode == PS2_WIN_WINDOWED) {
-        row("Window size", "The window's size in pixels. Dragging its edge also works and is remembered.",
+        row(tr(S_WINDOW_SIZE), tr(S_WINDOW_SIZE_HELP),
             [](float) {
                 char preview[48];
                 snprintf(preview, sizeof preview, "%d \xC3\x97 %d", ps2_cfg.window_w, ps2_cfg.window_h);
@@ -577,7 +578,8 @@ void window_rows() {
                 bool done = false;
                 for (const WinSize &s : WIN_SIZES) {
                     char label[64];
-                    if (s.tag[0]) snprintf(label, sizeof label, "%d \xC3\x97 %d  (%s)", s.w, s.h, s.tag);
+                    if (s.w == 640) snprintf(label, sizeof label, "%d \xC3\x97 %d  (%s, %s)", s.w, s.h, s.tag, tr(S_WINSIZE_NATIVE));
+                    else if (s.tag[0]) snprintf(label, sizeof label, "%d \xC3\x97 %d  (%s)", s.w, s.h, s.tag);
                     else snprintf(label, sizeof label, "%d \xC3\x97 %d", s.w, s.h);
                     const bool sel = ps2_cfg.window_w == s.w && ps2_cfg.window_h == s.h;
                     if (ImGui::Selectable(label, sel)) {
@@ -592,15 +594,15 @@ void window_rows() {
                 return done;
             });
     } else if (ps2_cfg.window_mode == PS2_WIN_EXCLUSIVE) {
-        row("Fullscreen resolution", "The display mode exclusive fullscreen switches to.", [](float) {
+        row(tr(S_FS_RES), tr(S_FS_RES_HELP), [](float) {
             SDL_DisplayID d = SDL_GetDisplayForWindow(g_window);
             char preview[64];
-            if (ps2_cfg.fs_w <= 0) snprintf(preview, sizeof preview, "Desktop resolution");
+            if (ps2_cfg.fs_w <= 0) snprintf(preview, sizeof preview, tr(S_DESKTOP_RES));
             else snprintf(preview, sizeof preview, "%d \xC3\x97 %d @ %.0f Hz", ps2_cfg.fs_w, ps2_cfg.fs_h,
                           (double)ps2_cfg.fs_hz);
             if (!ImGui::BeginCombo("##fs", preview)) return false;
             bool done = false;
-            if (ImGui::Selectable("Desktop resolution", ps2_cfg.fs_w <= 0)) {
+            if (ImGui::Selectable(tr(S_DESKTOP_RES), ps2_cfg.fs_w <= 0)) {
                 ps2_cfg.fs_w = ps2_cfg.fs_h = 0;
                 ps2_cfg.fs_hz = 0.0f;
                 done = true;
@@ -631,27 +633,25 @@ void window_rows() {
     }
 }
 
-const char *const ASPECTS[] = { "Stretch to window", "Auto (4:3)", "4:3", "16:9", "Custom" };
-const char *const SCALE_FILTERS[] = { "Nearest", "Bilinear", "Sharp bilinear" };
-const char *const PRESENT_MODES[] = { "Mailbox", "VSync", "Immediate", "Adaptive VSync" };
-const char *const TEX_FILTERS[] = { "As the game asks", "Force nearest", "Force bilinear" };
+const ps2_str ASPECTS[] = { S_ASPECT_STRETCH, S_ASPECT_AUTO, S_ASPECT_4_3, S_ASPECT_16_9, S_ASPECT_CUSTOM };
+const ps2_str SCALE_FILTERS[] = { S_SCALE_NEAREST, S_SCALE_BILINEAR, S_SCALE_SHARP };
+const ps2_str PRESENT_MODES[] = { S_PRESENT_MAILBOX, S_PRESENT_VSYNC, S_PRESENT_IMMEDIATE, S_PRESENT_ADAPTIVE };
+const ps2_str TEX_FILTERS[] = { S_TEX_GAME, S_TEX_NEAREST, S_TEX_BILINEAR };
 
 void frame_limit_row() {
     static const int VALUES[] = { 0, 25, 30, 50, 60, 120, 144, 240 };
-    row("Frame rate limit",
-        "Shows fewer frames, skipped evenly, while the game keeps running at the PS2's 50 fields "
-        "a second underneath. It only saves presentation work, so it cannot make a slow machine "
-        "run the game faster.",
+    row(tr(S_FPS_LIMIT),
+        tr(S_FPS_LIMIT_HELP),
         [](float) {
             char preview[32];
-            if (ps2_cfg.fps_limit <= 0) snprintf(preview, sizeof preview, "Off");
+            if (ps2_cfg.fps_limit <= 0) snprintf(preview, sizeof preview, "%s", tr(S_FPS_NO_LIMIT));
             else snprintf(preview, sizeof preview, "%d FPS", ps2_cfg.fps_limit);
             if (!ImGui::BeginCombo("##fps", preview)) return false;
             bool done = false;
             for (int v : VALUES) {
                 char label[32];
                 if (v) snprintf(label, sizeof label, "%d FPS", v);
-                else snprintf(label, sizeof label, "Off");
+                else snprintf(label, sizeof label, "%s", tr(S_FPS_NO_LIMIT));
                 if (ImGui::Selectable(label, ps2_cfg.fps_limit == v)) {
                     ps2_cfg.fps_limit = v;
                     changed(PS2_CFG_FPS);
@@ -661,37 +661,33 @@ void frame_limit_row() {
             ImGui::EndCombo();
             return done;
         });
-    env_note("PS2_FPS_CAP", "overrides the frame-rate limit");
+    env_note("PS2_FPS_CAP", tr(S_ENV_FPS));
 }
 
 void internal_res_status() {
     ps2_render_info ri;
     ps2_video_render_info(&ri);
     char text[160];
-    snprintf(text, sizeof text, "Drawing at %u \xC3\x97 %u, %ux the PS2's %u \xC3\x97 %u, about %.0f MB of video memory.",
+    snprintf(text, sizeof text, tr(S_DRAWING_AT),
              ri.guest_w * ri.scale, ri.guest_h * ri.scale, ri.scale, ri.guest_w, ri.guest_h,
              (double)(ri.bytes_at_1x * ri.scale * ri.scale) / (1024.0 * 1024.0));
     muted_wrapped(text);
     if (ri.failed_scale)
-        ImGui::TextColored(WARN, "%ux did not fit in video memory, so it stays at %ux.", ri.failed_scale, ri.scale);
+        ImGui::TextColored(WARN, tr(S_SCALE_DID_NOT_FIT), ri.failed_scale, ri.scale);
 }
 
 void internal_res_row() {
-    row("Internal resolution",
-        "How many pixels each frame is drawn with before it is scaled to the window. Native is "
-        "the PS2's own 640\xC3\x97" "448. 2x and up draw the same frame with that many times the pixels "
-        "in each direction, so edges and the effects the game draws into its own buffers come out "
-        "sharp; textures keep the game's resolution. Video memory and GPU time grow with the square "
-        "of the factor. Auto picks the smallest factor that covers the window.",
+    row(tr(S_INTERNAL_RES),
+        tr(S_INTERNAL_RES_HELP),
         [](float) {
             ps2_render_info ri;
             ps2_video_render_info(&ri);
             static const int VALUES[] = { 0, 1, 2, 3, 4, 5, 6, 8 };
             auto label = [&ri](int v, char *buf, size_t n) {
                 if (v <= 0)
-                    snprintf(buf, n, "Auto (%ux)", ri.auto_scale < ri.max_scale ? ri.auto_scale : ri.max_scale);
+                    snprintf(buf, n, tr(S_RES_AUTO), ri.auto_scale < ri.max_scale ? ri.auto_scale : ri.max_scale);
                 else if (v == 1)
-                    snprintf(buf, n, "Native");
+                    snprintf(buf, n, tr(S_RES_NATIVE));
                 else
                     snprintf(buf, n, "%dx  (%u \xC3\x97 %u)", v, ri.guest_w * v, ri.guest_h * v);
             };
@@ -714,17 +710,16 @@ void internal_res_row() {
             ImGui::EndCombo();
             return done;
         });
-    env_note("PS2_UPSCALE", "overrides the internal resolution");
+    env_note("PS2_UPSCALE", tr(S_ENV_UPSCALE));
 }
 
 void anisotropy_row() {
     static const int VALUES[] = { 0, 2, 4, 8, 16 };
-    static const char *const NAMES[] = { "Off", "2x", "4x", "8x", "16x" };
+    const char *const NAMES[] = { tr(S_NO), "2x", "4x", "8x", "16x" };
     const bool unsupported = g_max_aniso < 2.0f;
-    row("Anisotropic filtering",
-        unsupported ? "This GPU does not support anisotropic filtering."
-                    : "Sharpens textures seen at a steep angle, such as roads and floors running "
-                      "away from the camera. Costs a little GPU time.",
+    row(tr(S_ANISO),
+        unsupported ? tr(S_ANISO_UNSUPPORTED)
+                    : tr(S_ANISO_HELP),
         [&](float) {
             int idx = 0;
             for (int i = 0; i < 5; i++)
@@ -747,19 +742,12 @@ void anisotropy_row() {
         });
 }
 
-struct PresetInfo { const char *name, *sub, *help; };
+struct PresetInfo { ps2_str name, sub, help; };
 const PresetInfo PRESETS[4] = {
-    { "Low", "Native 640\xC3\x97" "448",
-      "The PS2's native 640\xC3\x97" "448 with plain bilinear scaling to the window. Lightest on the GPU; "
-      "the one for integrated graphics." },
-    { "Medium", "2x  \xC2\xB7  AF 4x",
-      "2x internal resolution (1280\xC3\x97" "896) for clean edges and effects, and 4x anisotropic filtering." },
-    { "High", "3x  \xC2\xB7  AF 8x",
-      "3x internal resolution (1920\xC3\x97" "1344), 8x anisotropic filtering, sharp-bilinear scaling and "
-      "light sharpening." },
-    { "Ultra", "4x  \xC2\xB7  AF 16x",
-      "4x internal resolution (2560\xC3\x97" "1792), averaged down to the window for anti-aliasing, 16x "
-      "anisotropic filtering and light sharpening. Uses the most video memory." },
+    { S_PRESET_LOW, S_PRESET_LOW_SUB, S_PRESET_LOW_HELP },
+    { S_PRESET_MEDIUM, S_PRESET_MEDIUM_SUB, S_PRESET_MEDIUM_HELP },
+    { S_PRESET_HIGH, S_PRESET_HIGH_SUB, S_PRESET_HIGH_HELP },
+    { S_PRESET_ULTRA, S_PRESET_ULTRA_SUB, S_PRESET_ULTRA_HELP },
 };
 
 void preset_cards() {
@@ -768,84 +756,67 @@ void preset_cards() {
     for (int i = 0; i < 4; i++) {
         if (i) ImGui::SameLine(0.0f, gap);
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        if (card(PRESETS[i].name, PRESETS[i].sub, ps2_cfg.preset == i, ImVec2(w, em() * 3.3f))) {
+        if (card(tr(PRESETS[i].name), tr(PRESETS[i].sub), ps2_cfg.preset == i, ImVec2(w, em() * 3.3f))) {
             ps2_settings_apply_preset(&ps2_cfg, i);
             changed(PS2_CFG_SAMPLER);
         }
-        set_help(PRESETS[i].name, PRESETS[i].help, p, p + ImVec2(w, em() * 3.3f), ImGui::IsItemFocused());
+        set_help(tr(PRESETS[i].name), tr(PRESETS[i].help), p, p + ImVec2(w, em() * 3.3f), ImGui::IsItemFocused());
     }
     ImGui::Dummy(ImVec2(0.0f, em() * 0.2f));
     if (ps2_cfg.preset == PS2_PRESET_CUSTOM)
-        muted_wrapped("Custom: options below have been changed one by one.");
+        muted_wrapped(tr(S_PRESET_CUSTOM_NOTE));
     internal_res_status();
 }
 
 void page_graphics() {
-    page_title("Picture configuration");
-    section("QUALITY", nullptr, true);
+    page_title(tr(S_GFX_TITLE));
+    section(tr(S_SEC_QUALITY), nullptr, true);
     preset_cards();
 
-    section("DISPLAY");
+    section(tr(S_SEC_DISPLAY));
     window_rows();
-    if (combo_row("Aspect ratio",
-                  "The shape of the picture inside the window. Auto keeps the PS2's 4:3 picture "
-                  "undistorted, with bars at the sides on a wide screen. Stretch fills the window "
-                  "whatever its shape.",
+    if (combo_row(tr(S_ASPECT),
+                  tr(S_ASPECT_HELP),
                   &ps2_cfg.aspect, ASPECTS, 5))
         changed(0);
-    env_note("PS2_ASPECT", "overrides the aspect ratio");
+    env_note("PS2_ASPECT", tr(S_ENV_ASPECT));
     if (ps2_cfg.aspect == PS2_ASPECT_CUSTOM) {
         char v[32];
         snprintf(v, sizeof v, "%.2f : 1", (double)ps2_cfg.aspect_custom);
-        if (slider_row("Custom ratio", "Width divided by height.", v, &ps2_cfg.aspect_custom, 1.0f, 3.0f, 0.01f))
+        if (slider_row(tr(S_CUSTOM_RATIO), tr(S_CUSTOM_RATIO_HELP), v, &ps2_cfg.aspect_custom, 1.0f, 3.0f, 0.01f))
             changed(0);
     }
-    if (toggle_row("Integer scaling",
-                   "Scales only by whole multiples of the game's 448 lines and leaves a border "
-                   "instead of resampling unevenly. Pair it with Nearest for exact pixels.",
+    if (toggle_row(tr(S_INTEGER_SCALE),
+                   tr(S_INTEGER_SCALE_HELP),
                    &ps2_cfg.integer_scale))
         changed(0);
-    if (combo_row("Image scaling",
-                  "How the finished picture is resized to the window. Sharp bilinear keeps pixels "
-                  "crisp at any size without the uneven widths of Nearest.",
+    if (combo_row(tr(S_IMAGE_SCALING),
+                  tr(S_IMAGE_SCALING_HELP),
                   &ps2_cfg.scale_filter, SCALE_FILTERS, 3))
         gfx_changed(0);
-    if (combo_row("Presentation",
-                  "The game always runs at the PS2's 50 fields a second; this only decides how "
-                  "finished frames reach the screen. Mailbox has no tearing and little latency. A "
-                  "mode the display does not offer falls back to VSync.",
+    if (combo_row(tr(S_PRESENTATION),
+                  tr(S_PRESENTATION_HELP),
                   &ps2_cfg.present_mode, PRESENT_MODES, 4))
         changed(PS2_CFG_SWAPCHAIN);
-    env_note("PS2_PRESENT_MODE", "overrides the presentation mode");
+    env_note("PS2_PRESENT_MODE", tr(S_ENV_PRESENT));
     frame_limit_row();
-    if (toggle_row("FPS counter", "Shows the frame rate in the top-left corner.", &ps2_cfg.show_fps))
+    if (toggle_row(tr(S_FPS_COUNTER), tr(S_FPS_COUNTER_HELP), &ps2_cfg.show_fps))
         changed(0);
-    {
-        char v[32];
-        snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.ui_scale * 100.0f));
-        if (slider_row("Menu text size", "The size of the text in this launcher and in the F4 menu.",
-                       v, &ps2_cfg.ui_scale, 0.75f, 2.0f, 0.05f))
-            changed(0);
-    }
 
-    section("RENDERING");
+    section(tr(S_SEC_RENDERING));
     internal_res_row();
-    if (combo_row("Texture filtering",
-                  "The PS2 picks nearest or bilinear filtering per draw. Forcing one applies to the "
-                  "3D world; menus, text and the map keep what the game asked for, since smoothing "
-                  "them pulls in neighbouring pictures.",
+    if (combo_row(tr(S_TEX_FILTER),
+                  tr(S_TEX_FILTER_HELP),
                   &ps2_cfg.tex_filter, TEX_FILTERS, 3))
         gfx_changed(0);
     anisotropy_row();
-    env_note("PS2_NO_MIP", "turns the game's mipmaps off, which garbles distant ground");
-    if (toggle_row("Deinterlace",
-                   "Menus, title cards and movies are drawn as alternate fields, as an interlaced "
-                   "TV expects. On weaves them into steady frames; off shows the raw fields, which "
-                   "bob by a line.",
+    env_note("PS2_NO_MIP", tr(S_ENV_NOMIP));
+    if (toggle_row(tr(S_DEINTERLACE),
+                   tr(S_DEINTERLACE_HELP),
                    &ps2_cfg.deinterlace))
         gfx_changed(0);
 
-    if (section("PICTURE", "Reset")) {
+    if (section(tr(S_SEC_PICTURE), tr(S_RESET))) {
         ps2_cfg.brightness = 0.0f;
         ps2_cfg.contrast = 1.0f;
         ps2_cfg.gamma = 1.0f;
@@ -854,80 +825,93 @@ void page_graphics() {
         ps2_cfg.fxaa = 0;
         gfx_changed(0);
     }
-    if (toggle_row("FXAA",
-                   "Fast approximate anti-aliasing on the final picture. Softens jagged edges, and "
-                   "fine text a little.",
+    if (toggle_row(tr(S_FXAA),
+                   tr(S_FXAA_HELP),
                    &ps2_cfg.fxaa))
         gfx_changed(0);
     char v[32];
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.sharpen * 100.0f));
-    if (slider_row("Sharpening",
-                   "Contrast-limited sharpening of the final picture. Counteracts the softness of "
-                   "scaling 640\xC3\x97" "448 up to a large window.",
+    if (slider_row(tr(S_SHARPEN),
+                   tr(S_SHARPEN_HELP),
                    v, &ps2_cfg.sharpen, 0.0f, 1.0f, 0.05f))
         gfx_changed(0);
-    const char *dark = "Adjusts the final picture. Siren is meant to be dark: raise it only if you "
-                       "cannot make out the scene.";
+    const char *dark = tr(S_DARK_HELP);
     snprintf(v, sizeof v, "%+.0f%%", (double)(ps2_cfg.brightness * 100.0f));
-    if (slider_row("Brightness", dark, v, &ps2_cfg.brightness, -0.5f, 0.5f, 0.01f)) changed(0);
+    if (slider_row(tr(S_BRIGHTNESS), dark, v, &ps2_cfg.brightness, -0.5f, 0.5f, 0.01f)) changed(0);
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.contrast * 100.0f));
-    if (slider_row("Contrast", "Adjusts the final picture.", v, &ps2_cfg.contrast, 0.5f, 1.5f, 0.01f)) changed(0);
+    if (slider_row(tr(S_CONTRAST), tr(S_ADJUST_HELP), v, &ps2_cfg.contrast, 0.5f, 1.5f, 0.01f)) changed(0);
     snprintf(v, sizeof v, "%.2f", (double)ps2_cfg.gamma);
-    if (slider_row("Gamma", dark, v, &ps2_cfg.gamma, 0.5f, 2.0f, 0.01f)) changed(0);
+    if (slider_row(tr(S_GAMMA), dark, v, &ps2_cfg.gamma, 0.5f, 2.0f, 0.01f)) changed(0);
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.saturation * 100.0f));
-    if (slider_row("Saturation", "Adjusts the final picture.", v, &ps2_cfg.saturation, 0.0f, 2.0f, 0.01f)) changed(0);
+    if (slider_row(tr(S_SATURATION), tr(S_ADJUST_HELP), v, &ps2_cfg.saturation, 0.0f, 2.0f, 0.01f)) changed(0);
+
+    section(tr(S_SEC_INTERFACE));
+    row(tr(S_LANGUAGE), tr(S_LANGUAGE_HELP), [](float) {
+        if (!ImGui::BeginCombo("##lang", ps2_lang_name(ps2_lang_current()))) return false;
+        bool done = false;
+        for (int i = 0; i < ps2_lang_count(); i++) {
+            if (ImGui::Selectable(ps2_lang_name(i), i == ps2_lang_current())) {
+                ps2_lang_use(i);
+                snprintf(ps2_cfg.language, sizeof ps2_cfg.language, "%s", ps2_lang_code(i));
+                changed(0);
+                done = true;
+            }
+        }
+        ImGui::EndCombo();
+        return done;
+    });
+    snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.ui_scale * 100.0f));
+    if (slider_row(tr(S_MENU_TEXT), tr(S_MENU_TEXT_HELP),
+                   v, &ps2_cfg.ui_scale, 0.75f, 2.0f, 0.05f))
+        changed(0);
     ImGui::Dummy(ImVec2(0.0f, em()));
 }
 
 void page_subtitles() {
-    page_title("Subtitles");
+    page_title(tr(S_SUBS_TITLE));
     const bool have = ps2_subs_enabled() != 0;
     if (!have)
-        ImGui::TextColored(WARN, "No subtitles are loaded: start the game with --subs FILE.");
-    if (section("SUBTITLES", "Default size", true)) {
+        ImGui::TextColored(WARN, tr(S_SUBS_NONE_LOADED));
+    if (section(tr(S_SEC_SUBTITLES), tr(S_SUBS_DEFAULT_SIZE), true)) {
         ps2_cfg.subs_scale = 1.0f;
         changed(0);
     }
     if (!have) ImGui::BeginDisabled();
-    if (toggle_row("Show subtitles",
-                   "Draws the Spanish line being spoken at the bottom of the picture. Off keeps the "
-                   "voices only; the file stays loaded, so turning it back on is instant.",
+    if (toggle_row(tr(S_SUBS_SHOW),
+                   tr(S_SUBS_SHOW_HELP),
                    &ps2_cfg.subs_on))
         changed(0);
     char v[32];
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.subs_scale * 100.0f));
-    if (slider_row("Size",
-                   "100% is a line 4.8% of the window's height, so the text keeps its size relative "
-                   "to the picture in a window or in fullscreen. Long lines wrap onto two rows.",
+    if (slider_row(tr(S_SUBS_SIZE),
+                   tr(S_SUBS_SIZE_HELP),
                    v, &ps2_cfg.subs_scale, 0.5f, 2.0f, 0.05f))
         changed(0);
     if (!have) ImGui::EndDisabled();
     if (have && !ps2_ui_launcher_active()) {
         g_sub_preview = ps2_cfg.subs_on != 0;
         ImGui::Dummy(ImVec2(0.0f, em() * 0.4f));
-        muted_wrapped("While this page is open, a sample line shows over the game at the size chosen.");
+        muted_wrapped(tr(S_SUBS_SAMPLE_NOTE));
     }
 }
 
-struct Group { const char *title; int acts[4]; };
+struct Group { ps2_str title; int acts[4]; };
 const Group GROUPS[] = {
-    { "FACE BUTTONS", { PS2_ACT_CROSS, PS2_ACT_CIRCLE, PS2_ACT_SQUARE, PS2_ACT_TRIANGLE } },
-    { "D-PAD", { PS2_ACT_UP, PS2_ACT_DOWN, PS2_ACT_LEFT, PS2_ACT_RIGHT } },
-    { "SHOULDERS", { PS2_ACT_L1, PS2_ACT_R1, PS2_ACT_L2, PS2_ACT_R2 } },
-    { "START, SELECT AND STICK CLICKS", { PS2_ACT_START, PS2_ACT_SELECT, PS2_ACT_L3, PS2_ACT_R3 } },
-    { "LEFT STICK", { PS2_ACT_LS_UP, PS2_ACT_LS_DOWN, PS2_ACT_LS_LEFT, PS2_ACT_LS_RIGHT } },
-    { "RIGHT STICK", { PS2_ACT_RS_UP, PS2_ACT_RS_DOWN, PS2_ACT_RS_LEFT, PS2_ACT_RS_RIGHT } },
+    { S_GRP_FACE, { PS2_ACT_CROSS, PS2_ACT_CIRCLE, PS2_ACT_SQUARE, PS2_ACT_TRIANGLE } },
+    { S_GRP_DPAD, { PS2_ACT_UP, PS2_ACT_DOWN, PS2_ACT_LEFT, PS2_ACT_RIGHT } },
+    { S_GRP_SHOULDERS, { PS2_ACT_L1, PS2_ACT_R1, PS2_ACT_L2, PS2_ACT_R2 } },
+    { S_GRP_START, { PS2_ACT_START, PS2_ACT_SELECT, PS2_ACT_L3, PS2_ACT_R3 } },
+    { S_GRP_LSTICK, { PS2_ACT_LS_UP, PS2_ACT_LS_DOWN, PS2_ACT_LS_LEFT, PS2_ACT_LS_RIGHT } },
+    { S_GRP_RSTICK, { PS2_ACT_RS_UP, PS2_ACT_RS_DOWN, PS2_ACT_RS_LEFT, PS2_ACT_RS_RIGHT } },
 };
 
 void binding_rows(bool pad) {
     const char *help = pad
-        ? "Select a binding, then press a button or push a stick or trigger. Backspace or a "
-          "right-click clears it; each input drives one action."
-        : "Select a binding, then press a key. Esc cancels; Backspace or a right-click clears "
-          "it. Each key drives one action, so binding it again moves it here.";
+        ? tr(S_BIND_HELP_PAD)
+        : tr(S_BIND_HELP_KEY);
     for (const Group &grp : GROUPS) {
-        section(grp.title);
-        ImGui::PushID(grp.title);
+        section(tr(grp.title));
+        ImGui::PushID((int)grp.title);
         for (int act : grp.acts) {
             const float w = ImGui::GetContentRegionAvail().x;
             const float slot_w = std::fmin(em() * 10.0f, w * 0.3f);
@@ -993,8 +977,8 @@ void stick_view(int s, float size) {
 }
 
 void analog_rows() {
-    static const char *const INVERT[] = { "Not inverted", "Left/right", "Up/down", "Both" };
-    if (section("ANALOG STICKS", "PCSX2 defaults", true)) {
+    static const ps2_str INVERT[] = { S_INVERT_NONE, S_INVERT_LR, S_INVERT_UD, S_INVERT_BOTH };
+    if (section(tr(S_SEC_ANALOG), tr(S_PCSX2_DEFAULTS), true)) {
         ps2_settings d;
         ps2_settings_defaults(&d);
         ps2_cfg.deadzone = d.deadzone;
@@ -1004,45 +988,41 @@ void analog_rows() {
         ps2_cfg.invert[1] = d.invert[1];
         changed(0);
     }
-    env_note("PS2_PAD_DEADZONE", "overrides the analog dead zone");
+    env_note("PS2_PAD_DEADZONE", tr(S_ENV_DEADZONE));
     char v[32];
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.deadzone * 100.0f));
-    if (slider_row("Dead zone",
-                   "PCSX2's Analog Deadzone: the part of the stick's travel that is ignored, for "
-                   "both sticks. It is a circle measured after sensitivity. Raise it if the camera "
-                   "or the character drifts with the stick released.",
+    if (slider_row(tr(S_DEADZONE),
+                   tr(S_DEADZONE_HELP),
                    v, &ps2_cfg.deadzone, 0.0f, 1.0f, 0.01f))
         changed(0);
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.axis_scale * 100.0f));
-    if (slider_row("Sensitivity",
-                   "PCSX2's Analog Sensitivity, the stick scaling factor. PCSX2 recommends 130% to "
-                   "140% for recent controllers such as the DualShock 4 or the Xbox One pad.",
+    if (slider_row(tr(S_SENSITIVITY),
+                   tr(S_SENSITIVITY_HELP),
                    v, &ps2_cfg.axis_scale, 0.01f, 2.0f, 0.01f))
         changed(0);
     snprintf(v, sizeof v, "%.0f%%", (double)(ps2_cfg.button_deadzone * 100.0f));
-    if (slider_row("Button and trigger dead zone",
-                   "How far a trigger, or a stick bound to a button, travels before it counts as "
-                   "pressed.",
+    if (slider_row(tr(S_BUTTON_DEADZONE),
+                   tr(S_BUTTON_DEADZONE_HELP),
                    v, &ps2_cfg.button_deadzone, 0.0f, 1.0f, 0.01f))
         changed(0);
-    if (combo_row("Invert left stick", "Mirrors the left stick's axes.", &ps2_cfg.invert[0], INVERT, 4)) changed(0);
-    if (combo_row("Invert right stick", "Mirrors the right stick's axes.", &ps2_cfg.invert[1], INVERT, 4)) changed(0);
+    if (combo_row(tr(S_INVERT_LEFT), tr(S_INVERT_LEFT_HELP), &ps2_cfg.invert[0], INVERT, 4)) changed(0);
+    if (combo_row(tr(S_INVERT_RIGHT), tr(S_INVERT_RIGHT_HELP), &ps2_cfg.invert[1], INVERT, 4)) changed(0);
 }
 
 void controller_rows() {
-    section("CONTROLLER", nullptr, true);
-    row("Controller", "The controller the game reads. Controllers can be plugged in at any time.", [](float) {
+    section(tr(S_SEC_CONTROLLER), nullptr, true);
+    row(tr(S_CONTROLLER), tr(S_CONTROLLER_HELP), [](float) {
         SDL_Gamepad *cur = ps2_video_gamepad();
         int n = 0;
         SDL_JoystickID *ids = SDL_GetGamepads(&n);
-        const char *preview = cur ? SDL_GetGamepadName(cur) : "None connected";
-        if (!preview) preview = "Controller";
+        const char *preview = cur ? SDL_GetGamepadName(cur) : tr(S_NONE_CONNECTED);
+        if (!preview) preview = tr(S_CONTROLLER);
         bool done = false;
         if (ImGui::BeginCombo("##pad", preview)) {
             for (int i = 0; ids && i < n; i++) {
                 const char *name = SDL_GetGamepadNameForID(ids[i]);
                 char label[192];
-                snprintf(label, sizeof label, "%s##%u", name ? name : "Controller", (unsigned)ids[i]);
+                snprintf(label, sizeof label, "%s##%u", name ? name : tr(S_CONTROLLER), (unsigned)ids[i]);
                 const bool sel = cur && SDL_GetGamepadID(cur) == ids[i];
                 if (ImGui::Selectable(label, sel)) {
                     ps2_video_select_gamepad(ids[i]);
@@ -1054,41 +1034,40 @@ void controller_rows() {
         SDL_free(ids);
         return done;
     });
-    if (toggle_row("Hold the game while in this menu",
-                   "While the settings are open during play, the game receives no input, so the "
-                   "pad can move through the menu without moving the character.",
+    if (toggle_row(tr(S_HOLD_GAME),
+                   tr(S_HOLD_GAME_HELP),
                    &ps2_cfg.block_input_in_menu))
         changed(0);
 }
 
 void page_controls() {
-    page_title("Controls");
+    page_title(tr(S_CONTROLS_TITLE));
     const float gap = em() * 0.6f;
     const float w = (ImGui::GetContentRegionAvail().x - gap * 2.0f) / 3.0f;
     SDL_Gamepad *pad = ps2_video_gamepad();
     const char *pad_name = pad ? SDL_GetGamepadName(pad) : nullptr;
-    const char *const titles[] = { "Keyboard", "Controller", "Analog sticks" };
-    const char *const subs[] = { "Keys for every button", pad_name ? pad_name : "None connected",
-                                 "Dead zones and sensitivity" };
+    const char *const titles[] = { tr(S_CARD_KEYBOARD), tr(S_CONTROLLER), tr(S_CARD_ANALOG) };
+    const char *const subs[] = { tr(S_CARD_KEYBOARD_SUB), pad_name ? pad_name : tr(S_NONE_CONNECTED),
+                                 tr(S_CARD_ANALOG_SUB) };
     for (int i = 0; i < 3; i++) {
         if (i) ImGui::SameLine(0.0f, gap);
         if (card(titles[i], subs[i], g_ctrl_tab == i, ImVec2(w, em() * 3.3f))) g_ctrl_tab = i;
     }
     ImGui::Dummy(ImVec2(0.0f, em() * 0.4f));
     if (g_ctrl_tab == CTRL_KEYBOARD) {
-        if (section("KEYBOARD", "Reset keyboard", true)) {
+        if (section(tr(S_SEC_KEYBOARD), tr(S_RESET_KEYBOARD), true)) {
             ps2_settings_default_bindings(&ps2_cfg, 1, 0);
             changed(0);
         }
-        muted_wrapped("Select a binding and press the key you want. Esc cancels; Backspace or a right-click clears it.");
+        muted_wrapped(tr(S_KEYBOARD_NOTE));
         binding_rows(false);
     } else if (g_ctrl_tab == CTRL_CONTROLLER) {
         controller_rows();
-        if (section("BUTTONS", "Reset controller")) {
+        if (section(tr(S_SEC_BUTTONS), tr(S_RESET_CONTROLLER))) {
             ps2_settings_default_bindings(&ps2_cfg, 0, 1);
             changed(0);
         }
-        muted_wrapped("Select a binding, then press a button or push a stick or trigger the way you want.");
+        muted_wrapped(tr(S_CONTROLLER_NOTE));
         binding_rows(true);
     } else {
         analog_rows();
@@ -1137,14 +1116,16 @@ void SDLCALL pick_done(void *userdata, const char *const *files, int filter) {
         g_pick_ready.store(1);
         return;
     }
-    if (!files) snprintf(g_pick_error, sizeof g_pick_error, "The file dialog failed: %s", SDL_GetError());
+    if (!files) snprintf(g_pick_error, sizeof g_pick_error, tr(S_DIALOG_FAILED), SDL_GetError());
     g_pick_ready.store(2);
 }
 
 void browse(int target, const char *current) {
-    static const SDL_DialogFileFilter FILTERS[] = {
-        { "PlayStation 2 disc images", "iso;img;bin" }, { "All files", "*" },
-    };
+    static SDL_DialogFileFilter FILTERS[2];
+    FILTERS[0].name = tr(S_FILTER_DISCS);
+    FILTERS[0].pattern = "iso;img;bin";
+    FILTERS[1].name = tr(S_FILTER_ALL);
+    FILTERS[1].pattern = "*";
     g_pick_open = true;
     g_pick_error[0] = 0;
     SDL_ShowOpenFileDialog(pick_done, (void *)(intptr_t)target, g_window, FILTERS, 2,
@@ -1193,7 +1174,7 @@ void path_row(const char *label, const char *help, const char *path, int target)
         const float bw = em() * 6.0f, fh = ImGui::GetFrameHeight();
         const float room = cw - bw - em() * 0.8f;
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        const char *shown = path[0] ? base_name(path) : "None chosen";
+        const char *shown = path[0] ? base_name(path) : tr(S_NONE_CHOSEN);
         const float tw = ImGui::CalcTextSize(shown).x;
         ImGui::GetWindowDrawList()->PushClipRect(p, ImVec2(p.x + room, p.y + fh), true);
         ImGui::GetWindowDrawList()->AddText(ImVec2(p.x + std::fmax(0.0f, room - tw), p.y + (fh - ImGui::GetTextLineHeight()) * 0.5f),
@@ -1201,7 +1182,7 @@ void path_row(const char *label, const char *help, const char *path, int target)
         ImGui::GetWindowDrawList()->PopClipRect();
         ImGui::SetCursorScreenPos(ImVec2(p.x + cw - bw, p.y));
         if (g_pick_open) ImGui::BeginDisabled();
-        const bool pressed = ImGui::Button("Browse\xE2\x80\xA6", ImVec2(bw, 0.0f));
+        const bool pressed = ImGui::Button(tr(S_BROWSE), ImVec2(bw, 0.0f));
         if (g_pick_open) ImGui::EndDisabled();
         if (path[0]) ImGui::SetItemTooltip("%s", path);
         if (pressed) browse(target, path);
@@ -1217,16 +1198,16 @@ void disc_status(const DiscCheck &c, const char *want, const char *name, const c
         snprintf(text, sizeof text, "%s (%s).", name, c.serial);
         status_line(true, text);
     } else if (c.rc == 0) {
-        snprintf(text, sizeof text, "This disc is %s, not %s (%s).", c.serial, name, want);
+        snprintf(text, sizeof text, tr(S_DISC_IS_NOT), c.serial, name, want);
         status_line(false, text);
     } else if (c.rc == -2) {
         status_line(!strcmp(want, ES_SERIAL), !strcmp(want, ES_SERIAL)
-                    ? "An extracted copy of the disc (a folder)."
-                    : "This is a folder; choose the disc image (.iso).");
+                    ? tr(S_DISC_FOLDER_OK)
+                    : tr(S_DISC_FOLDER_BAD));
     } else if (c.rc == -1) {
-        status_line(false, "The file is not there any more.");
+        status_line(false, tr(S_DISC_GONE));
     } else {
-        status_line(false, "This is not a PlayStation 2 disc image.");
+        status_line(false, tr(S_DISC_NOT_PS2));
     }
 }
 
@@ -1236,91 +1217,87 @@ void overlay_status() {
     const int build = ps2_lmedia_build_status(line, sizeof line, &progress);
     if (build == PS2_BUILD_RUNNING) {
         char overlay[64];
-        snprintf(overlay, sizeof overlay, "Preparing the Japanese voices  %.0f%%", (double)(progress * 100.0f));
+        snprintf(overlay, sizeof overlay, tr(S_VOICES_PREPARING), (double)(progress * 100.0f));
         ImGui::ProgressBar(progress, ImVec2(-FLT_MIN, 0.0f), overlay);
         muted_wrapped(line);
         return;
     }
     if (g_ovl_ok) {
         char text[PS2_PATH_MAX + 64];
-        snprintf(text, sizeof text, "Ready: %s", base_name(ps2_settings_overlay_path()));
+        snprintf(text, sizeof text, tr(S_VOICES_READY), base_name(ps2_settings_overlay_path()));
         status_line(true, text);
         return;
     }
     if (build == PS2_BUILD_FAILED) status_line(false, line);
     if (!es_is_image()) {
-        status_line(false, "The Japanese voices need the Spanish disc as an image (.iso), not a folder.");
+        status_line(false, tr(S_VOICES_NEED_IMAGE));
         return;
     }
     if (!jp_ok()) return;
-    muted_wrapped("Not prepared for these discs yet. Preparing reads both discs once and writes a small "
-                  "file (about 11 MB) that says which bytes come from each; it takes about three minutes.");
-    if (ImGui::Button("Prepare the Japanese voices"))
+    muted_wrapped(tr(S_VOICES_NOT_READY));
+    if (ImGui::Button(tr(S_VOICES_PREPARE)))
         ps2_lmedia_build_overlay(ps2_cfg.es_disc, ps2_cfg.jp_disc, ps2_settings_overlay_path());
 }
 
 void page_game() {
-    page_title("Game files");
-    section("SPANISH DISC", nullptr, true);
-    path_row("Disc image",
-             "Forbidden Siren for PlayStation 2, PAL Spain (SCES-52330). The game always runs from "
-             "this disc; it is only read.",
+    page_title(tr(S_GAME_TITLE));
+    section(tr(S_SEC_SPANISH_DISC), nullptr, true);
+    path_row(tr(S_DISC_IMAGE),
+             tr(S_ES_DISC_HELP),
              ps2_cfg.es_disc, PICK_ES);
-    disc_status(g_es_check, ES_SERIAL, "Forbidden Siren, PAL Spain",
-                "Choose the disc image of Forbidden Siren (PAL Spain).");
+    disc_status(g_es_check, ES_SERIAL, tr(S_ES_NAME),
+                tr(S_ES_CHOOSE));
     if (g_pick_error[0]) status_line(false, g_pick_error);
 
-    section("VOICES");
+    section(tr(S_SEC_VOICES));
     const float gap = em() * 0.6f;
     const float w = (ImGui::GetContentRegionAvail().x - gap) / 2.0f;
-    if (card("Spanish", "The PAL release's own dub", !japanese(), ImVec2(w, em() * 3.3f))) {
+    if (card(tr(S_SPANISH), tr(S_SPANISH_SUB), !japanese(), ImVec2(w, em() * 3.3f))) {
         ps2_cfg.voices = PS2_VOICES_SPANISH;
         changed(0);
     }
     ImGui::SameLine(0.0f, gap);
-    if (card("Japanese", "From SIREN (Japan): needs that disc", japanese(), ImVec2(w, em() * 3.3f))) {
+    if (card(tr(S_JAPANESE), tr(S_JAPANESE_SUB), japanese(), ImVec2(w, em() * 3.3f))) {
         ps2_cfg.voices = PS2_VOICES_JAPANESE;
         changed(0);
     }
     ImGui::Dummy(ImVec2(0.0f, em() * 0.3f));
     if (japanese()) {
-        path_row("Japanese disc",
-                 "SIREN for PlayStation 2, Japan (SCPS-15053). The voices of the movies, cutscenes "
-                 "and characters are read from it while you play; it is only read.",
+        path_row(tr(S_JP_DISC),
+                 tr(S_JP_DISC_HELP),
                  ps2_cfg.jp_disc, PICK_JP);
-        disc_status(g_jp_check, JP_SERIAL, "SIREN, Japan", "Choose the disc image of SIREN (Japan).");
+        disc_status(g_jp_check, JP_SERIAL, tr(S_JP_NAME), tr(S_JP_CHOOSE));
         overlay_status();
     } else {
-        muted_wrapped("The game plays exactly as released in Spain. Choose Japanese for the original "
-                      "voices with the Spanish text kept.");
+        muted_wrapped(tr(S_SPANISH_NOTE));
     }
 
-    section("SUBTITLES");
-    info_row("Subtitle file", ps2_cfg.subs_file[0] ? ps2_cfg.subs_file : "None",
-             "Written by tools/subtitles.py build from the Spanish dub and timed to the Japanese voices.");
+    section(tr(S_SEC_SUBTITLES));
+    info_row(tr(S_SUBS_FILE), ps2_cfg.subs_file[0] ? ps2_cfg.subs_file : tr(S_NONE),
+             tr(S_SUBS_FILE_HELP));
     if (ps2_subs_enabled()) {
         char lines[64];
         snprintf(lines, sizeof lines, "%zu", ps2_subs_line_count());
-        info_row("Lines", lines, nullptr);
+        info_row(tr(S_LINES), lines, nullptr);
     }
-    section("SETTINGS AND SAVES");
-    info_row("Settings file", ps2_settings_path(), "Written as you change anything here or in game (F4).");
+    section(tr(S_SEC_SETTINGS_SAVES));
+    info_row(tr(S_SETTINGS_FILE), ps2_settings_path(), tr(S_SETTINGS_FILE_HELP));
     const char *saves = getenv("PS2_SAVE_DIR");
-    info_row("Memory card", saves && *saves ? saves : "saves/ in the working folder",
-             "The memory card file. PS2_SAVE_DIR keeps it elsewhere.");
+    info_row(tr(S_MEMCARD), saves && *saves ? saves : tr(S_MEMCARD_DEFAULT),
+             tr(S_MEMCARD_HELP));
     ImGui::Dummy(ImVec2(0.0f, em()));
 }
 
 const char *play_blocker() {
     static char text[96];
-    if (!ps2_cfg.es_disc[0]) return "Choose the Spanish disc in Game files.";
-    if (!es_ok()) return "The Spanish disc is not Forbidden Siren (PAL Spain): see Game files.";
+    if (!ps2_cfg.es_disc[0]) return tr(S_BLOCK_CHOOSE_ES);
+    if (!es_ok()) return tr(S_BLOCK_BAD_ES);
     if (!japanese()) return nullptr;
-    if (!es_is_image()) return "The Japanese voices need the Spanish disc as an image: see Game files.";
-    if (!jp_ok()) return "Choose the Japanese disc in Game files.";
+    if (!es_is_image()) return tr(S_BLOCK_ES_FOLDER);
+    if (!jp_ok()) return tr(S_BLOCK_CHOOSE_JP);
     float progress = 0.0f;
     if (ps2_lmedia_build_status(nullptr, 0, &progress) == PS2_BUILD_RUNNING) {
-        snprintf(text, sizeof text, "Preparing the Japanese voices\xE2\x80\xA6 %.0f%%", (double)(progress * 100.0f));
+        snprintf(text, sizeof text, tr(S_BLOCK_PREPARING), (double)(progress * 100.0f));
         return text;
     }
     return nullptr;
@@ -1344,7 +1321,7 @@ void subtitle_sample(ImDrawList *dl, ImVec2 p, float w, float h) {
 void help_panel(bool preview, bool sample, const char *fallback_title, const char *fallback) {
     const float w = ImGui::GetContentRegionAvail().x;
     if (preview && video_ready()) {
-        section("PREVIEW", nullptr, true);
+        section(tr(S_SEC_PREVIEW), nullptr, true);
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float h = w * 0.75f;
         ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -1354,7 +1331,7 @@ void help_panel(bool preview, bool sample, const char *fallback_title, const cha
         ImGui::Dummy(ImVec2(w, h));
         ImGui::Dummy(ImVec2(0.0f, em() * 0.8f));
     }
-    section("ABOUT THIS SETTING", nullptr, true);
+    section(tr(S_SEC_ABOUT), nullptr, true);
     const char *title = g_help ? g_help_title : fallback_title;
     const char *text = g_help ? g_help : fallback;
     if (title) {
@@ -1366,19 +1343,19 @@ void help_panel(bool preview, bool sample, const char *fallback_title, const cha
 }
 
 void sticks_panel() {
-    section("LIVE PREVIEW", nullptr, true);
+    section(tr(S_SEC_LIVE), nullptr, true);
     if (!ps2_video_gamepad()) {
-        muted_wrapped("Connect a controller to see what the game receives from each stick.");
+        muted_wrapped(tr(S_LIVE_CONNECT));
         return;
     }
-    muted_wrapped("Grey is the raw stick; red is what the game receives.");
+    muted_wrapped(tr(S_LIVE_LEGEND));
     const float w = ImGui::GetContentRegionAvail().x;
     const float size = std::fmin(em() * 9.0f, (w - em()) * 0.5f);
     for (int s = 0; s < 2; s++) {
         if (s) ImGui::SameLine(0.0f, em());
         ImGui::BeginGroup();
         ImGui::PushID(s);
-        ImGui::TextUnformatted(s ? "Right" : "Left");
+        ImGui::TextUnformatted(s ? tr(S_RIGHT) : tr(S_LEFT));
         stick_view(s, size);
         ImGui::PopID();
         ImGui::EndGroup();
@@ -1390,7 +1367,7 @@ void sticks_panel() {
         unsigned char pressure;
         const int held = ps2_pad_trigger(ps2_cfg.button_deadzone, v, &pressure);
         char overlay[48];
-        snprintf(overlay, sizeof overlay, "%s  %s, pressure %u", t ? "R2" : "L2", held ? "held" : "released",
+        snprintf(overlay, sizeof overlay, tr(S_TRIGGER_FMT), t ? "R2" : "L2", held ? tr(S_HELD) : tr(S_RELEASED),
                  (unsigned)pressure);
         ImGui::ProgressBar(v, ImVec2(-FLT_MIN, 0.0f), overlay);
     }
@@ -1415,21 +1392,18 @@ void settings_page(int page, bool launcher) {
     if (ImGui::BeginChild("right", ImVec2(right, 0.0f), cf, ImGuiWindowFlags_NoScrollbar)) {
         ImGui::Dummy(ImVec2(0.0f, em() * 3.1f));
         if (page == PAGE_GRAPHICS)
-            help_panel(launcher, false, "Picture configuration",
-                       "Changes apply at once and are kept for the next time. Point at a setting to "
-                       "read what it does.");
+            help_panel(launcher, false, tr(S_GFX_TITLE),
+                       tr(S_GFX_FALLBACK));
         else if (page == PAGE_SUBTITLES)
-            help_panel(launcher, true, "Subtitles",
-                       "The Spanish dub's lines, timed to the Japanese voices. The preview shows "
-                       "them at the size chosen, against the picture.");
+            help_panel(launcher, true, tr(S_SUBS_TITLE),
+                       tr(S_SUBS_FALLBACK));
         else if (page == PAGE_CONTROLS && g_ctrl_tab == CTRL_ANALOG)
             sticks_panel();
         else if (page == PAGE_CONTROLS)
-            help_panel(false, false, "Controls",
-                       "Each action can have two keys and two controller inputs. The defaults "
-                       "follow the PS2 pad's layout.");
+            help_panel(false, false, tr(S_CONTROLS_TITLE),
+                       tr(S_CONTROLS_FALLBACK));
         else
-            help_panel(false, false, "Game files", "What this launcher will start. The discs are only read.");
+            help_panel(false, false, tr(S_GAME_TITLE), tr(S_GAME_FALLBACK));
     }
     ImGui::EndChild();
 }
@@ -1467,15 +1441,9 @@ void sidebar(int *page, const int *pages, int n, const char *subtitle) {
     ImGui::Dummy(ImVec2(0.0f, em() * 1.6f));
     for (int i = 0; i < n; i++) {
         ImGui::SetCursorPosX(pad);
-        if (nav_item(PAGE_NAMES[pages[i]], *page == pages[i], ws.x - pad * 2.0f)) *page = pages[i];
+        if (nav_item(tr(PAGE_NAMES[pages[i]]), *page == pages[i], ws.x - pad * 2.0f)) *page = pages[i];
     }
 }
-
-const char *const SYNOPSIS =
-    "Hanuda, August 2003. On the night of a secret rite, an earthquake shakes the mountain "
-    "village. When the siren sounds, red water rises, and the villagers who drink it become "
-    "shibito, the living dead. Over three days the survivors try to escape, seeing through the "
-    "eyes of those who hunt them.";
 
 void summary_item(const char *label, const char *value, float x, float y, float w) {
     ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -1507,35 +1475,35 @@ void page_play(ImVec2 a, ImVec2 b) {
         y += size * 1.3f;
     }
     char tag[128];
-    snprintf(tag, sizeof tag, "Static recompilation for PC%s%s",
-             japanese() ? "   \xC2\xB7   Japanese voices" : "",
-             ps2_subs_enabled() ? "   \xC2\xB7   Spanish subtitles" : "");
+    snprintf(tag, sizeof tag, tr(S_TAGLINE),
+             japanese() ? tr(S_TAG_JAPANESE) : "",
+             ps2_subs_enabled() ? tr(S_TAG_SUBS) : "");
     dl->AddText(ImVec2(left, y), u32(MUTED), tag);
     y += em() * 2.4f;
     const float wrap = std::fmin(em() * 32.0f, w * 0.5f);
-    dl->AddText(nullptr, 0.0f, ImVec2(left, y), u32(TEXT, 0.92f), SYNOPSIS, nullptr, wrap);
+    dl->AddText(nullptr, 0.0f, ImVec2(left, y), u32(TEXT, 0.92f), tr(S_SYNOPSIS), nullptr, wrap);
 
     char voices[32], subs[48], display[96], render[48], pad[96];
-    snprintf(voices, sizeof voices, "%s", japanese() ? "Japanese" : "Spanish");
-    if (!ps2_subs_enabled()) snprintf(subs, sizeof subs, "None");
-    else if (!ps2_cfg.subs_on) snprintf(subs, sizeof subs, "Off");
-    else snprintf(subs, sizeof subs, "Spanish, %.0f%%", (double)(ps2_cfg.subs_scale * 100.0f));
+    snprintf(voices, sizeof voices, "%s", japanese() ? tr(S_JAPANESE) : tr(S_SPANISH));
+    if (!ps2_subs_enabled()) snprintf(subs, sizeof subs, tr(S_NONE));
+    else if (!ps2_cfg.subs_on) snprintf(subs, sizeof subs, "%s", tr(S_SUM_SUBS_OFF));
+    else snprintf(subs, sizeof subs, tr(S_SUM_SUBS_ON), (double)(ps2_cfg.subs_scale * 100.0f));
     if (ps2_cfg.window_mode == PS2_WIN_WINDOWED)
-        snprintf(display, sizeof display, "Windowed %d \xC3\x97 %d\n%s", ps2_cfg.window_w, ps2_cfg.window_h,
-                 ASPECTS[ps2_cfg.aspect]);
+        snprintf(display, sizeof display, tr(S_SUM_WINDOWED), ps2_cfg.window_w, ps2_cfg.window_h,
+                 tr(ASPECTS[ps2_cfg.aspect]));
     else
-        snprintf(display, sizeof display, "%s\n%s", WINDOW_MODES[ps2_cfg.window_mode], ASPECTS[ps2_cfg.aspect]);
+        snprintf(display, sizeof display, "%s\n%s", tr(WINDOW_MODES[ps2_cfg.window_mode]), tr(ASPECTS[ps2_cfg.aspect]));
     {
         ps2_render_info ri;
         ps2_video_render_info(&ri);
         snprintf(render, sizeof render, "%s\n%u \xC3\x97 %u",
-                 ps2_cfg.preset < 4 ? PRESETS[ps2_cfg.preset].name : "Custom",
+                 ps2_cfg.preset < 4 ? tr(PRESETS[ps2_cfg.preset].name) : tr(S_PRESET_CUSTOM),
                  ri.guest_w * ri.scale, ri.guest_h * ri.scale);
     }
     SDL_Gamepad *g = ps2_video_gamepad();
     const char *pn = g ? SDL_GetGamepadName(g) : nullptr;
-    snprintf(pad, sizeof pad, "%s", pn ? pn : "Keyboard");
-    const char *labels[] = { "VOICES", "SUBTITLES", "DISPLAY", "QUALITY", "CONTROLLER" };
+    snprintf(pad, sizeof pad, "%s", pn ? pn : tr(S_CARD_KEYBOARD));
+    const char *labels[] = { tr(S_SEC_VOICES), tr(S_SEC_SUBTITLES), tr(S_SEC_DISPLAY), tr(S_SEC_QUALITY), tr(S_SEC_CONTROLLER) };
     const char *values[] = { voices, subs, display, render, pad };
     const float col = (w - em() * 7.0f) / 5.0f;
     const float sy = b.y - em() * 10.5f;
@@ -1546,7 +1514,7 @@ void play_bar(ImVec2 b, bool launcher) {
     const float bw = em() * 11.0f, bh = em() * 2.6f, qw = em() * 6.5f;
     const float x = b.x - em() * 2.0f - bw, y = b.y - em() * 1.2f - bh;
     ImGui::SetCursorScreenPos(ImVec2(x - qw - em() * 0.8f, y));
-    if (launcher && ImGui::Button("Quit", ImVec2(qw, bh))) {
+    if (launcher && ImGui::Button(tr(S_QUIT), ImVec2(qw, bh))) {
         if (ps2_settings_save_pending()) ps2_settings_save();
         g_launch.store(PS2_LAUNCH_QUIT);
         ps2_log("launcher: quit");
@@ -1564,7 +1532,7 @@ void play_bar(ImVec2 b, bool launcher) {
         g_launch_focus = false;
     }
     if (blocked) ImGui::BeginDisabled();
-    bool play = primary_button(!launcher ? "Resume" : prepare ? "Prepare voices" : "Play", ImVec2(bw, bh));
+    bool play = primary_button(!launcher ? tr(S_RESUME) : prepare ? tr(S_PREPARE_VOICES) : tr(S_PLAY), ImVec2(bw, bh));
     if (blocked) ImGui::EndDisabled();
     static int frames;
     const char *autoplay = getenv("PS2_LAUNCHER_PLAY");
@@ -1606,7 +1574,7 @@ void shell(bool launcher, ImVec2 pos, ImVec2 size) {
     if (open) {
         if (ImGui::BeginChild("side", ImVec2(side, 0.0f), ImGuiChildFlags_NavFlattened))
             sidebar(page, launcher ? LAUNCHER_PAGES : MENU_PAGES, launcher ? 5 : 3,
-                    launcher ? "Recompiled for PC" : "Settings");
+                    launcher ? tr(S_SIDEBAR_LAUNCHER) : tr(S_SIDEBAR_MENU));
         ImGui::EndChild();
         const ImVec2 a(pos.x + side, pos.y), b(pos.x + size.x, pos.y + size.y);
         const float bar = em() * 5.0f;
@@ -1622,8 +1590,8 @@ void shell(bool launcher, ImVec2 pos, ImVec2 size) {
             ImDrawList *dl = ImGui::GetWindowDrawList();
             dl->AddLine(ImVec2(a.x, b.y - bar), ImVec2(b.x, b.y - bar), COL_LINE);
             dl->AddText(ImVec2(a.x + pad_x, b.y - bar * 0.5f - ImGui::GetTextLineHeight() * 0.5f), u32(FAINT),
-                        launcher ? "Settings are saved as you change them.   F11 toggles fullscreen."
-                                 : "F4 or Esc closes.   F11 toggles fullscreen.   Settings are saved as you change them.");
+                        launcher ? tr(S_FOOTER_LAUNCHER)
+                                 : tr(S_FOOTER_MENU));
         }
         play_bar(b, launcher);
     }
@@ -1663,20 +1631,20 @@ void draw_capture_popup() {
     ImGui::PushFont(g_serif_font, UI_FONT_PX * 1.3f);
     ImGui::Text("%s", ps2_action_name(g_cap_act));
     ImGui::PopFont();
-    ImGui::TextDisabled("%s binding", g_cap_slot ? "Secondary" : "Primary");
+    ImGui::TextDisabled(tr(S_BINDING_FMT), g_cap_slot ? tr(S_SECONDARY) : tr(S_PRIMARY));
     ImGui::Spacing();
-    ImGui::TextColored(ACCENT_HI, "%s", g_cap == CAP_KEY ? "Press a key\xE2\x80\xA6"
-                                                        : "Press a button, or push a stick or trigger\xE2\x80\xA6");
-    if (!g_cap_armed) ImGui::TextDisabled("Release all keys and buttons first.");
-    ImGui::TextDisabled("Esc cancels, Backspace clears.");
+    ImGui::TextColored(ACCENT_HI, "%s", g_cap == CAP_KEY ? tr(S_PRESS_KEY)
+                                                        : tr(S_PRESS_BUTTON));
+    if (!g_cap_armed) ImGui::TextDisabled(tr(S_RELEASE_FIRST));
+    ImGui::TextDisabled(tr(S_ESC_CANCELS));
     ImGui::Spacing();
-    if (ImGui::Button("Clear binding")) {
+    if (ImGui::Button(tr(S_CLEAR_BINDING))) {
         if (g_cap == CAP_KEY) bind_key(g_cap_act, g_cap_slot, 0);
         else bind_pad(g_cap_act, g_cap_slot, 0);
         end_capture();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) end_capture();
+    if (ImGui::Button(tr(S_CANCEL))) end_capture();
     if (g_cap == CAP_NONE) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }

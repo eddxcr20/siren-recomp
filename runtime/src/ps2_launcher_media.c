@@ -1,4 +1,5 @@
 #include "ps2_runtime.h"
+#include "ps2_i18n.h"
 #include "ps2_launcher_media.h"
 #include "ps2_vfs.h"
 
@@ -413,7 +414,7 @@ static void *build_main(void *arg) {
     argv[argc++] = tmp;
     argv[argc] = NULL;
     if (spawn("python3", argv, NULL, &from_child, &pid, 1) != 0) {
-        build_set(PS2_BUILD_FAILED, "python3 could not be started", -1.0f);
+        build_set(PS2_BUILD_FAILED, ps2_tr(S_BUILD_NO_PYTHON), -1.0f);
         return NULL;
     }
     pthread_mutex_lock(&build_lock);
@@ -441,13 +442,13 @@ static void *build_main(void *arg) {
     close(from_child);
     reap(&build_lock, &build_child, &status);
     if (status == 0 && rename(tmp, build_out) == 0) {
-        build_set(PS2_BUILD_DONE, "Japanese voices ready", 1.0f);
+        build_set(PS2_BUILD_DONE, ps2_tr(S_BUILD_READY), 1.0f);
         ps2_log("launcher: undub overlay written to %s", build_out);
     } else {
         char why[300];
         remove(tmp);
         pthread_mutex_lock(&build_lock);
-        snprintf(why, sizeof why, "The build failed: %.200s", build_line);
+        snprintf(why, sizeof why, ps2_tr(S_BUILD_FAILED), build_line);
         pthread_mutex_unlock(&build_lock);
         build_set(PS2_BUILD_FAILED, why, -1.0f);
         ps2_log("launcher: tools/overlay.py build exited with status %d: %s", status, why);
@@ -466,9 +467,9 @@ int ps2_lmedia_build_overlay(const char *es_disc, const char *jp_disc, const cha
     snprintf(build_es, sizeof build_es, "%s", es_disc);
     snprintf(build_jp, sizeof build_jp, "%s", jp_disc);
     snprintf(build_out, sizeof build_out, "%s", out);
-    build_set(PS2_BUILD_RUNNING, "Reading both discs\xE2\x80\xA6", 0.0f);
+    build_set(PS2_BUILD_RUNNING, ps2_tr(S_BUILD_READING), 0.0f);
     build_live = pthread_create(&build_thread, NULL, build_main, NULL) == 0;
-    if (!build_live) build_set(PS2_BUILD_FAILED, "could not start the build", -1.0f);
+    if (!build_live) build_set(PS2_BUILD_FAILED, ps2_tr(S_BUILD_NO_START), -1.0f);
     else ps2_log("launcher: building the undub overlay %s from '%s' and '%s'", out, es_disc, jp_disc);
     return build_live ? 0 : -1;
 }

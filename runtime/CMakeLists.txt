@@ -59,6 +59,8 @@ set(RUNTIME_SOURCES
     src/ps2_settings.c
     src/ps2_subs.c
     src/ps2_launcher_media.c
+    src/ps2_i18n.c
+    src/ps2_lang_es.c
     src/ps2_ui.cpp)
 
 set(PS2_WARNINGS

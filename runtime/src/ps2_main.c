@@ -10,6 +10,7 @@
 #include "ps2_vfs.h"
 #include "ps2_subs.h"
 #include "ps2_ui.h"
+#include "ps2_i18n.h"
 #include "ps2_launcher_media.h"
 #include "ps2_vk_handoff.h"
 #include <stdio.h>
@@ -428,6 +429,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--jp-disc") && i + 1 < argc) jp_disc = argv[++i];
         else if (!strcmp(argv[i], "--subs") && i + 1 < argc) subs = argv[++i];
         else if (!strcmp(argv[i], "--subs-test")) return ps2_subs_selftest() ? 1 : 0;
+        else if (!strcmp(argv[i], "--i18n-test")) return ps2_i18n_selftest();
         else if (!strcmp(argv[i], "--read-sectors") && i + 1 < argc)
             read_sectors = argv[++i];
         else if (!strcmp(argv[i], "--novideo")) want_video = 0;
@@ -502,6 +504,8 @@ int main(int argc, char **argv) {
                    "  --no-launcher start the game at once; the settings screen before\n"
                    "                it is also skipped with --hidden, --vblanks and a\n"
                    "                PS2_PAD_SCRIPT or PS2_PAD_PLAY run\n"
+                   "  --i18n-test   check that every language has every text of the\n"
+                   "                launcher and the F4 menu, and exit\n"
                    "  --read-sectors  write sectors of the disc as the game sees\n"
                    "                it (overlay included) to FILE and exit\n"
                    "  --capture     where F6 writes; default out/capture.gscap\n"
@@ -607,6 +611,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     ps2_settings_load();
+    ps2_lang_use(ps2_lang_find(ps2_cfg.language));
     if (disc) ps2_settings_set_path(ps2_cfg.es_disc, disc);
     if (jp_disc) ps2_settings_set_path(ps2_cfg.jp_disc, jp_disc);
     if (undub) {

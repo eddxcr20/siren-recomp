@@ -1,5 +1,6 @@
 #include "ps2_runtime.h"
 #include "ps2_settings.h"
+#include "ps2_i18n.h"
 
 #include <SDL3/SDL.h>
 #include <math.h>
@@ -16,15 +17,6 @@ static atomic_int cfg_save_pending;
 static int cfg_file_disabled;
 static char cfg_path[1024];
 
-static const char *const act_names[PS2_ACT_COUNT] = {
-    "Select", "L3", "R3", "Start",
-    "D-pad Up", "D-pad Right", "D-pad Down", "D-pad Left",
-    "L2", "R2", "L1", "R1",
-    "Triangle", "Circle", "Cross", "Square",
-    "Left stick Up", "Left stick Down", "Left stick Left", "Left stick Right",
-    "Right stick Up", "Right stick Down", "Right stick Left", "Right stick Right",
-};
-
 static const char *const act_keys[PS2_ACT_COUNT] = {
     "select", "l3", "r3", "start", "up", "right", "down", "left",
     "l2", "r2", "l1", "r1", "triangle", "circle", "cross", "square",
@@ -32,24 +24,41 @@ static const char *const act_keys[PS2_ACT_COUNT] = {
     "rstick_up", "rstick_down", "rstick_left", "rstick_right",
 };
 
-static const char *const pad_button_names[] = {
-    "South (A / Cross)", "East (B / Circle)", "West (X / Square)",
-    "North (Y / Triangle)", "Back / Select", "Guide", "Start",
-    "Left stick click", "Right stick click", "Left bumper", "Right bumper",
-    "D-pad Up", "D-pad Down", "D-pad Left", "D-pad Right", "Misc",
-    "Right paddle 1", "Left paddle 1", "Right paddle 2", "Left paddle 2",
-    "Touchpad", "Misc 2", "Misc 3", "Misc 4", "Misc 5", "Misc 6",
-};
+#define PAD_NAMED_BUTTONS (S_PADBTN_MISC6 - S_PADBTN_SOUTH + 1)
 
 const char *ps2_action_name(int act) {
-    return act >= 0 && act < PS2_ACT_COUNT ? act_names[act] : "?";
+    return act >= 0 && act < PS2_ACT_COUNT ? ps2_tr((ps2_str)(S_ACT_SELECT + act)) : "?";
 }
 
 const char *ps2_key_name(int scancode) {
+    static const struct { int sc; ps2_str name; } SPANISH[] = {
+        { SDL_SCANCODE_UP, S_KEY_UP }, { SDL_SCANCODE_DOWN, S_KEY_DOWN },
+        { SDL_SCANCODE_LEFT, S_KEY_LEFT }, { SDL_SCANCODE_RIGHT, S_KEY_RIGHT },
+        { SDL_SCANCODE_RETURN, S_KEY_RETURN }, { SDL_SCANCODE_SPACE, S_KEY_SPACE },
+        { SDL_SCANCODE_ESCAPE, S_KEY_ESCAPE }, { SDL_SCANCODE_BACKSPACE, S_KEY_BACKSPACE },
+        { SDL_SCANCODE_TAB, S_KEY_TAB }, { SDL_SCANCODE_LSHIFT, S_KEY_LSHIFT },
+        { SDL_SCANCODE_RSHIFT, S_KEY_RSHIFT }, { SDL_SCANCODE_LCTRL, S_KEY_LCTRL },
+        { SDL_SCANCODE_RCTRL, S_KEY_RCTRL }, { SDL_SCANCODE_LALT, S_KEY_LALT },
+        { SDL_SCANCODE_RALT, S_KEY_RALT }, { SDL_SCANCODE_CAPSLOCK, S_KEY_CAPSLOCK },
+        { SDL_SCANCODE_DELETE, S_KEY_DELETE }, { SDL_SCANCODE_INSERT, S_KEY_INSERT },
+        { SDL_SCANCODE_HOME, S_KEY_HOME }, { SDL_SCANCODE_END, S_KEY_END },
+        { SDL_SCANCODE_PAGEUP, S_KEY_PAGEUP }, { SDL_SCANCODE_PAGEDOWN, S_KEY_PAGEDOWN },
+        { SDL_SCANCODE_KP_ENTER, S_KEY_KP_ENTER },
+    };
+    static char buf[4][48];
+    static unsigned next;
     const char *n;
     if (scancode <= 0) return "-";
+    for (size_t i = 0; i < sizeof SPANISH / sizeof SPANISH[0]; i++)
+        if (SPANISH[i].sc == scancode) return ps2_tr(SPANISH[i].name);
     n = SDL_GetScancodeName((SDL_Scancode)scancode);
-    return n && *n ? n : "Unknown key";
+    if (!n || !*n) return ps2_tr(S_KEY_UNKNOWN);
+    if (!strncmp(n, "Keypad ", 7)) {
+        char *out = buf[next++ % 4];
+        snprintf(out, 48, ps2_tr(S_KEY_KEYPAD), n + 7);
+        return out;
+    }
+    return n;
 }
 
 const char *ps2_padbind_name(int code) {
@@ -60,18 +69,17 @@ const char *ps2_padbind_name(int code) {
     if (code & PS2_PADBIND_AXIS) {
         int axis = (code & 0xFF) >> 1, pos = code & 1;
         switch (axis) {
-        case SDL_GAMEPAD_AXIS_LEFTX:  return pos ? "Left stick Right" : "Left stick Left";
-        case SDL_GAMEPAD_AXIS_LEFTY:  return pos ? "Left stick Down" : "Left stick Up";
-        case SDL_GAMEPAD_AXIS_RIGHTX: return pos ? "Right stick Right" : "Right stick Left";
-        case SDL_GAMEPAD_AXIS_RIGHTY: return pos ? "Right stick Down" : "Right stick Up";
-        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:  return "Left trigger";
-        case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: return "Right trigger";
-        default: snprintf(out, 48, "Axis %d%c", axis, pos ? '+' : '-'); return out;
+        case SDL_GAMEPAD_AXIS_LEFTX:  return ps2_tr(pos ? S_AXIS_LS_RIGHT : S_AXIS_LS_LEFT);
+        case SDL_GAMEPAD_AXIS_LEFTY:  return ps2_tr(pos ? S_AXIS_LS_DOWN : S_AXIS_LS_UP);
+        case SDL_GAMEPAD_AXIS_RIGHTX: return ps2_tr(pos ? S_AXIS_RS_RIGHT : S_AXIS_RS_LEFT);
+        case SDL_GAMEPAD_AXIS_RIGHTY: return ps2_tr(pos ? S_AXIS_RS_DOWN : S_AXIS_RS_UP);
+        case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:  return ps2_tr(S_AXIS_LTRIGGER);
+        case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: return ps2_tr(S_AXIS_RTRIGGER);
+        default: snprintf(out, 48, ps2_tr(S_AXIS_OTHER), axis, pos ? '+' : '-'); return out;
         }
     }
-    if (code - 1 < (int)(sizeof pad_button_names / sizeof pad_button_names[0]))
-        return pad_button_names[code - 1];
-    snprintf(out, 48, "Button %d", code - 1);
+    if (code - 1 < PAD_NAMED_BUTTONS) return ps2_tr((ps2_str)(S_PADBTN_SOUTH + code - 1));
+    snprintf(out, 48, ps2_tr(S_PADBTN_OTHER), code - 1);
     return out;
 }
 
@@ -188,6 +196,7 @@ void ps2_settings_defaults(ps2_settings *s) {
     s->button_deadzone = 0.0f;
     s->subs_on = 1;
     s->subs_scale = 1.0f;
+    snprintf(s->language, sizeof s->language, "es");
 }
 
 static float clampf(float v, float lo, float hi) {
@@ -251,6 +260,7 @@ typedef struct {
 #define FI(sec, k, m, c) { sec, k, 'i', offsetof(ps2_settings, m), c }
 #define FF(sec, k, m, c) { sec, k, 'f', offsetof(ps2_settings, m), c }
 #define FS(sec, k, m, c) { sec, k, 's', offsetof(ps2_settings, m), c }
+#define FK(sec, k, m, c) { sec, k, 'k', offsetof(ps2_settings, m), c }
 
 static const cfg_field fields[] = {
     FS("game", "spanish_disc", es_disc, "Forbidden Siren, PAL Spain (SCES-52330): an ISO or an extracted folder"),
@@ -290,6 +300,7 @@ static const cfg_field fields[] = {
     FF("analog", "button_deadzone", button_deadzone, "PCSX2 Button/Trigger Deadzone, 0..1"),
     FI("analog", "invert_left", invert[0], "0 none, 1 left/right, 2 up/down, 3 both"),
     FI("analog", "invert_right", invert[1], "0 none, 1 left/right, 2 up/down, 3 both"),
+    FK("ui", "language", language, "es (Spanish, the only language for now)"),
     FI("subtitles", "enabled", subs_on, "1 draw the subtitles given with --subs"),
     FF("subtitles", "size", subs_scale, "0.5..2; 1 = 4.8% of the window height"),
 };
@@ -386,6 +397,7 @@ void ps2_settings_load(void) {
             if (strcmp(fields[i].section, section) || strcmp(fields[i].key, key)) continue;
             if (fields[i].type == 'i') *(int *)((char *)&ps2_cfg + fields[i].off) = atoi(val);
             else if (fields[i].type == 's') ps2_settings_set_path((char *)&ps2_cfg + fields[i].off, val);
+            else if (fields[i].type == 'k') snprintf((char *)&ps2_cfg + fields[i].off, sizeof ps2_cfg.language, "%s", val);
             else *(float *)((char *)&ps2_cfg + fields[i].off) = strtof(val, NULL);
             break;
         }
@@ -422,7 +434,8 @@ void ps2_settings_save(void) {
             fprintf(f, "; %s\n%-26s = %s\n", fd->comment, fd->key, (const char *)&ps2_cfg + fd->off);
             continue;
         }
-        if (fd->type == 'i') snprintf(val, sizeof val, "%d", *(int *)((char *)&ps2_cfg + fd->off));
+        if (fd->type == 'k') snprintf(val, sizeof val, "%s", (const char *)&ps2_cfg + fd->off);
+        else if (fd->type == 'i') snprintf(val, sizeof val, "%d", *(int *)((char *)&ps2_cfg + fd->off));
         else snprintf(val, sizeof val, "%.6f", (double)*(float *)((char *)&ps2_cfg + fd->off));
         if (fd->comment[0]) fprintf(f, "%-26s = %-10s ; %s\n", fd->key, val, fd->comment);
         else fprintf(f, "%-26s = %s\n", fd->key, val);
