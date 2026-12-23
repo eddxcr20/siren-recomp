@@ -34,7 +34,7 @@ Hoja de ruta:
   - [x] Subtítulos en el lanzador: tamaño y activar o desactivar
   - [ ] Jugar con teclado y mouse
   - [ ] Reasignar teclado y control desde el lanzador
-  - [ ] Dibujar con la GPU o con la CPU (Vulkan por procesador de Mesa), a
+  - [x] Dibujar con la GPU o con la CPU (Vulkan por procesador de Mesa), a
     elegir en el lanzador
 - [ ] **F6 Voces japonesas con subtítulos** (el objetivo original)
   - [x] Audio japonés en películas, escenas del motor y vista ajena
