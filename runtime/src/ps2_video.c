@@ -470,6 +470,10 @@ static u32 find_mem(u32 bits, VkMemoryPropertyFlags want) {
     return 0xFFFFFFFFu;
 }
 
+#define READBACK_MEMORY (VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT \
+                         | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT \
+                         | VK_MEMORY_PROPERTY_HOST_CACHED_BIT)
+
 static size_t staging_bytes(void);
 
 static int make_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
@@ -489,6 +493,9 @@ static int make_buffer(VkDeviceSize size, VkBufferUsageFlags usage,
     ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
     ai.allocationSize = req.size;
     ai.memoryTypeIndex = find_mem(req.memoryTypeBits, props);
+    if (ai.memoryTypeIndex == 0xFFFFFFFFu)
+        ai.memoryTypeIndex = find_mem(req.memoryTypeBits,
+                                      props & ~VK_MEMORY_PROPERTY_HOST_CACHED_BIT);
     VKCHK(vkAllocateMemory(dev, &ai, NULL, mem));
     VKCHK(vkBindBufferMemory(dev, *buf, *mem, 0));
     if (map) VKCHK(vkMapMemory(dev, *mem, 0, size, 0, map));
@@ -2034,13 +2041,11 @@ static int vk_init(void) {
     if (want_depth_dump()
         && make_buffer(depth_capacity,
                        VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
-                       | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                       READBACK_MEMORY,
                        &depth_buf, &depth_mem, &depth_ptr) != 0) return -1;
     if (make_buffer((VkDeviceSize)4096 * 4096 * 4,
                     VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
-                    | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                    READBACK_MEMORY,
                     &swap_buf, &swap_mem, &swap_ptr) != 0) return -1;
 
     {
@@ -4967,18 +4972,15 @@ static void pump_events(void) {
     poll_input();
 }
 
-static int write_ppm(const char *path, const u8 *px, u32 ox, u32 oy,
-                     u32 w, u32 h);
+static int write_ppm(const char *path, const u8 *px, u32 stride,
+                     u32 ox, u32 oy, u32 w, u32 h);
 
 static void launcher_shot(const char *path) {
-    u32 keep = read_w;
     pthread_mutex_lock(&gpu_lock);
     vkDeviceWaitIdle(dev);
-    read_w = swap_w;
-    if (swap_w && write_ppm(path, (const u8 *)swap_ptr, 0, 0, swap_w, swap_h) == 0)
+    if (swap_w && write_ppm(path, (const u8 *)swap_ptr, swap_w, 0, 0, swap_w, swap_h) == 0)
         ps2_log("launcher: screen written to %s (%ux%u, swapchain byte order)",
                 path, swap_w, swap_h);
-    read_w = keep;
     pthread_mutex_unlock(&gpu_lock);
 }
 
@@ -5992,22 +5994,25 @@ void ps2_video_report(void) {
                 (unsigned long long)stat_coalesce_waits);
 }
 
-static int write_ppm(const char *path, const u8 *px, u32 ox, u32 oy,
-                     u32 w, u32 h) {
-    FILE *fp = fopen(path, "wb");
-    u32 x, y;
-    if (!fp) return -1;
+static int write_ppm(const char *path, const u8 *px, u32 stride,
+                     u32 ox, u32 oy, u32 w, u32 h) {
+    u8 *line = (u8 *)malloc((size_t)w * 3u);
+    FILE *fp = line ? fopen(path, "wb") : NULL;
+    int bad;
+    if (!fp) { free(line); return -1; }
     fprintf(fp, "P6\n%u %u\n255\n", w, h);
-    for (y = 0; y < h; y++) {
-        const u8 *row = px + (size_t)(y + oy) * read_w * 4 + (size_t)ox * 4;
-        for (x = 0; x < w; x++) {
-            fputc(row[x * 4 + 0], fp);
-            fputc(row[x * 4 + 1], fp);
-            fputc(row[x * 4 + 2], fp);
+    for (u32 y = 0; y < h; y++) {
+        const u8 *row = px + ((size_t)(y + oy) * stride + ox) * 4u;
+        for (u32 x = 0; x < w; x++) {
+            line[x * 3u + 0] = row[x * 4u + 0];
+            line[x * 3u + 1] = row[x * 4u + 1];
+            line[x * 3u + 2] = row[x * 4u + 2];
         }
+        fwrite(line, 3u, w, fp);
     }
-    fclose(fp);
-    return 0;
+    free(line);
+    bad = ferror(fp);
+    return fclose(fp) != 0 || bad ? -1 : 0;
 }
 
 static int write_alpha_pgm(const char *path, const u8 *px, u32 w, u32 h) {
@@ -6046,7 +6051,7 @@ static int readback_targets(int all) {
         VkDeviceMemory mem = VK_NULL_HANDLE;
         void *ptr = NULL;
         if (make_buffer(need, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+            READBACK_MEMORY,
             &buf, &mem, &ptr) != 0) {
             if (ptr) vkUnmapMemory(dev, mem);
             if (buf) vkDestroyBuffer(dev, buf, NULL);
@@ -6113,22 +6118,82 @@ fail:
     return -1;
 }
 
-void ps2_vk_statecap(const char *dir) {
-    char p[400];
-    u32 ti;
-    FILE *f;
+static struct {
+    u8 *px;
+    float *depth;
+    size_t off[RT_SLOTS];
+    u8 present[RT_SLOTS];
+    u32 w, h, scale, rt_w, rt_h, slot;
+    u32 px_x, px_y, px_w, px_h;
+    u32 depth_w, depth_h;
+} vk_snap;
 
+static void statecap_copy_locked(void) {
+    size_t one, n = 0;
+    if (readback_targets(1) != 0) return;
+    one = (size_t)read_w * read_h * 4u;
+    for (u32 ti = 0; ti < RT_SLOTS; ti++) {
+        vk_snap.present[ti] = rts[ti].created != 0;
+        vk_snap.off[ti] = (size_t)read_off[ti];
+        if (rts[ti].created) n = (size_t)read_off[ti] + one;
+    }
+    vk_snap.px = (u8 *)malloc(n);
+    if (!vk_snap.px) return;
+    memcpy(vk_snap.px, read_ptr, n);
+    vk_snap.w = read_w;         vk_snap.h = read_h;
+    vk_snap.rt_w = rt_w;        vk_snap.rt_h = rt_h;
+    vk_snap.scale = rt_scale;   vk_snap.slot = read_slot;
+    vk_snap.px_x = present_x;   vk_snap.px_y = present_y;
+    vk_snap.px_w = present_w;   vk_snap.px_h = present_h;
+    if (depth_ptr && depth_w) {
+        n = (size_t)depth_w * depth_h * sizeof(float);
+        vk_snap.depth = (float *)malloc(n);
+        if (vk_snap.depth) memcpy(vk_snap.depth, depth_ptr, n);
+        vk_snap.depth_w = depth_w;
+        vk_snap.depth_h = depth_h;
+    }
+}
+
+void ps2_vk_statecap_copy(void) {
     if (!vk_ready) return;
+    free(vk_snap.px);
+    free(vk_snap.depth);
+    memset(&vk_snap, 0, sizeof vk_snap);
     pthread_mutex_lock(&list_lock);
     while (!frame_done && renderer_running > 0 && !window_closed)
         pthread_cond_wait(&list_cv, &list_lock);
     pthread_mutex_lock(&gpu_lock);
-    if (readback_targets(1) != 0) {
-        pthread_mutex_unlock(&gpu_lock);
-        pthread_mutex_unlock(&list_lock);
-        return;
-    }
+    statecap_copy_locked();
+    pthread_mutex_unlock(&gpu_lock);
+    pthread_mutex_unlock(&list_lock);
+}
 
+static void statecap_write_depth(const char *dir) {
+    const float *d = vk_snap.depth;
+    u32 n = vk_snap.depth_w * vk_snap.depth_h, k;
+    float lo = 1e30f, hi = -1e30f, span;
+    char p[400];
+    FILE *f;
+    for (k = 0; k < n; k++) { if (d[k] < lo) lo = d[k]; if (d[k] > hi) hi = d[k]; }
+    span = (hi > lo) ? (hi - lo) : 1.0f;
+    snprintf(p, sizeof p, "%s/depth_%ux%u.pgm", dir, vk_snap.depth_w, vk_snap.depth_h);
+    f = fopen(p, "wb");
+    if (!f) return;
+    fprintf(f, "P5\n%u %u\n255\n", vk_snap.depth_w, vk_snap.depth_h);
+    for (k = 0; k < n; k++) {
+        int b = (int)((d[k] - lo) / span * 255.0f + 0.5f);
+        fputc(b < 0 ? 0 : b > 255 ? 255 : b, f);
+    }
+    fclose(f);
+}
+
+int ps2_vk_statecap_write(const char *dir) {
+    char p[400];
+    u32 ti;
+    int n = 0;
+    FILE *f;
+
+    if (!vk_snap.px) return 0;
     snprintf(p, sizeof p, "%s/vk.txt", dir);
     f = fopen(p, "w");
     if (f) {
@@ -6137,42 +6202,28 @@ void ps2_vk_statecap(const char *dir) {
                    "# rt_<slot>_<w>x<h>.ppm (P6, top-down).  `displayed` marks\n"
                    "# the one the DISPLAY registers were selecting.\n\n");
         fprintf(f, "targets %ux%u at %ux  readback %ux%u  displayed slot %u\n",
-                rt_w, rt_h, rt_scale, read_w, read_h, read_slot);
+                vk_snap.rt_w, vk_snap.rt_h, vk_snap.scale, vk_snap.w, vk_snap.h,
+                vk_snap.slot);
         fprintf(f, "present region x=%u y=%u %ux%u\n\n",
-                present_x, present_y, present_w, present_h);
+                vk_snap.px_x, vk_snap.px_y, vk_snap.px_w, vk_snap.px_h);
         fprintf(f, "== target slots ==\n");
         for (ti = 0; ti < RT_SLOTS; ti++)
-            if (rts[ti].created)
+            if (vk_snap.present[ti])
                 fprintf(f, "  slot %-2u  created%s\n", ti,
-                        ti == read_slot ? "   <- displayed" : "");
+                        ti == vk_snap.slot ? "   <- displayed" : "");
         fclose(f);
     }
-
     for (ti = 0; ti < RT_SLOTS; ti++) {
-        if (!rts[ti].created) continue;
-        snprintf(p, sizeof p, "%s/rt_%02u_%ux%u.ppm", dir, ti, read_w, read_h);
-        write_ppm(p, (const u8 *)read_ptr + read_off[ti], 0, 0, read_w, read_h);
+        if (!vk_snap.present[ti]) continue;
+        snprintf(p, sizeof p, "%s/rt_%02u_%ux%u.ppm", dir, ti, vk_snap.w, vk_snap.h);
+        if (write_ppm(p, vk_snap.px + vk_snap.off[ti], vk_snap.w, 0, 0,
+                      vk_snap.w, vk_snap.h) == 0) n++;
     }
-
-    if (depth_ptr && depth_w) {
-        const float *d = (const float *)depth_ptr;
-        u32 n = depth_w * depth_h, k;
-        float lo = 1e30f, hi = -1e30f;
-        for (k = 0; k < n; k++) { if (d[k] < lo) lo = d[k]; if (d[k] > hi) hi = d[k]; }
-        snprintf(p, sizeof p, "%s/depth_%ux%u.pgm", dir, depth_w, depth_h);
-        f = fopen(p, "wb");
-        if (f) {
-            float span = (hi > lo) ? (hi - lo) : 1.0f;
-            fprintf(f, "P5\n%u %u\n255\n", depth_w, depth_h);
-            for (k = 0; k < n; k++) {
-                int b = (int)((d[k] - lo) / span * 255.0f + 0.5f);
-                fputc(b < 0 ? 0 : b > 255 ? 255 : b, f);
-            }
-            fclose(f);
-        }
-    }
-    pthread_mutex_unlock(&gpu_lock);
-    pthread_mutex_unlock(&list_lock);
+    if (vk_snap.depth) statecap_write_depth(dir);
+    free(vk_snap.px);
+    free(vk_snap.depth);
+    memset(&vk_snap, 0, sizeof vk_snap);
+    return n;
 }
 
 static VkBuffer ovr_buf;
@@ -6195,8 +6246,7 @@ static int readback_overlay(void) {
         if (ovr_mem) vkFreeMemory(dev, ovr_mem, NULL);
         ovr_buf = VK_NULL_HANDLE; ovr_mem = VK_NULL_HANDLE; ovr_ptr = NULL; ovr_cap = 0;
         if (make_buffer(need, VK_BUFFER_USAGE_TRANSFER_DST_BIT,
-                        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
-                        | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                        READBACK_MEMORY,
                         &ovr_buf, &ovr_mem, &ovr_ptr) != 0) return -1;
         ovr_cap = need;
     }
@@ -6234,9 +6284,9 @@ static int readback_overlay(void) {
 }
 
 int ps2_vk_screenshot(const char *path) {
-    FILE *fp;
-    const u8 *px = (const u8 *)read_ptr;
-    u32 x, y, w, h, ox, oy;
+    const u8 *px;
+    u32 w, h, ox, oy;
+    int rc;
     if (!vk_ready) return -1;
     pthread_mutex_lock(&list_lock);
     pthread_mutex_lock(&gpu_lock);
@@ -6246,21 +6296,13 @@ int ps2_vk_screenshot(const char *path) {
         ox = present_x * k; oy = present_y * k;
         w = pw && pw <= iw ? pw : iw;
         h = ph && ph <= ov_ch * k ? ph : ov_ch * k;
-        fp = fopen(path, "wb");
-        if (fp) {
-            fprintf(fp, "P6\n%u %u\n255\n", w, h);
-            for (y = 0; y < h; y++)
-                for (x = 0; x < w; x++) {
-                    const u8 *p = (const u8 *)ovr_ptr + ((size_t)(oy + y) * iw + ox + x) * 4u;
-                    fputc(p[0], fp); fputc(p[1], fp); fputc(p[2], fp);
-                }
-            fclose(fp);
+        rc = write_ppm(path, (const u8 *)ovr_ptr, iw, ox, oy, w, h);
+        if (rc == 0)
             ps2_log("vk: frame written to %s (%ux%u, with the 2D overlay at %ux)",
                     path, w, h, k);
-        }
         pthread_mutex_unlock(&gpu_lock);
         pthread_mutex_unlock(&list_lock);
-        return fp ? 0 : -1;
+        return rc;
     }
     if (readback_targets(getenv("PS2_DUMP_RTS") != NULL) != 0) {
         pthread_mutex_unlock(&gpu_lock);
@@ -6268,13 +6310,10 @@ int ps2_vk_screenshot(const char *path) {
         return -1;
     }
     if (swap_ptr && swap_w && getenv("PS2_DUMP_SWAP")) {
-        u32 sw2 = read_w;
         char nm[300];
         snprintf(nm, sizeof nm, "%s.swap.ppm", path);
-        read_w = swap_w;
-        if (write_ppm(nm, (const u8 *)swap_ptr, 0, 0, swap_w, swap_h) == 0)
+        if (write_ppm(nm, (const u8 *)swap_ptr, swap_w, 0, 0, swap_w, swap_h) == 0)
             ps2_log("vk: swapchain written to %s (%ux%u)", nm, swap_w, swap_h);
-        read_w = sw2;
     }
     if (depth_ptr && depth_w && want_depth_dump()) {
         const float *d = (const float *)depth_ptr;
@@ -6305,7 +6344,7 @@ int ps2_vk_screenshot(const char *path) {
             if (!rts[ti].created) continue;
             snprintf(nm, sizeof nm, "ps2_rt%u.ppm", ti);
             if (write_ppm(nm, (const u8 *)read_ptr + read_off[ti],
-                          0, 0, read_w, read_h) == 0)
+                          read_w, 0, 0, read_w, read_h) == 0)
                 ps2_log("vk: target %u written to %s (%ux%u)%s", ti, nm,
                         read_w, read_h, ti == read_slot ? "  <- displayed" : "");
             if (getenv("PS2_DUMP_ALPHA")) {
@@ -6326,26 +6365,11 @@ int ps2_vk_screenshot(const char *path) {
         if (ox + w > read_w) ox = read_w - w;
         if (oy + h > read_h) oy = read_h - h;
     }
-    fp = fopen(path, "wb");
-    if (!fp) {
-        pthread_mutex_unlock(&gpu_lock);
-        pthread_mutex_unlock(&list_lock);
-        return -1;
-    }
-    fprintf(fp, "P6\n%u %u\n255\n", w, h);
-    for (y = 0; y < h; y++) {
-        const u8 *row = px + (size_t)(y + oy) * read_w * 4 + (size_t)ox * 4;
-        for (x = 0; x < w; x++) {
-            fputc(row[x * 4 + 0], fp);
-            fputc(row[x * 4 + 1], fp);
-            fputc(row[x * 4 + 2], fp);
-        }
-    }
-    fclose(fp);
-    ps2_log("vk: frame written to %s (%ux%u)", path, w, h);
+    rc = write_ppm(path, px, read_w, ox, oy, w, h);
+    if (rc == 0) ps2_log("vk: frame written to %s (%ux%u)", path, w, h);
     pthread_mutex_unlock(&gpu_lock);
     pthread_mutex_unlock(&list_lock);
-    return 0;
+    return rc;
 }
 
 void ps2_video_shutdown(void) {

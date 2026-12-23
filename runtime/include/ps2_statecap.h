@@ -13,7 +13,7 @@ void ps2_statecap_register(const char *name, void (*fn)(const char *dir));
 
 void ps2_statecap_request(const char *why);
 
-int         ps2_statecap_gs_pending(void);
+int         ps2_statecap_gs_claim(void);
 const char *ps2_statecap_dir(void);
 void        ps2_statecap_gs_done(void);
 

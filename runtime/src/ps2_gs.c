@@ -2817,7 +2817,7 @@ static const char *ps2_gs_reg_name(u32 r) {
     }
 }
 
-void ps2_vk_statecap(const char *dir);
+void ps2_vk_statecap_copy(void);
 
 void ps2_gs_statecap(const char *dir) {
     char p[400];
@@ -2878,7 +2878,7 @@ void ps2_gs_statecap(const char *dir) {
         if (f) { fwrite(gs_vram, 1, GS_VRAM_SIZE, f); fclose(f); }
     }
 
-    ps2_vk_statecap(dir);
+    ps2_vk_statecap_copy();
 
     snprintf(p, sizeof p, "%s/capture.gscap", dir);
     ps2_cap_request(p, 2);
@@ -4018,7 +4018,7 @@ int ps2_gs_present_now(void) {
     half = ps2_gs_present_half_line();
     ps2_cap_present();
     ps2_cap_maybe_start();
-    if (ps2_statecap_gs_pending()) {
+    if (ps2_statecap_gs_claim()) {
         ps2_gs_statecap(ps2_statecap_dir());
         ps2_statecap_gs_done();
     }

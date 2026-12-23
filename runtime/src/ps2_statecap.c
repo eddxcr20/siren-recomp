@@ -7,9 +7,12 @@
 #include <stdarg.h>
 #include <time.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #ifdef _WIN32
 #  include <windows.h>
 #endif
+
+int ps2_vk_statecap_write(const char *dir);
 
 static u8      *g_ram;
 static u64      g_size;
@@ -17,7 +20,9 @@ static char     g_dir[260];
 static char     g_why[128];
 static int      g_seq;
 static volatile int g_busy;
-static volatile int g_gspend;
+
+enum { GS_IDLE, GS_ASKED, GS_COPYING };
+static atomic_int g_gs;
 static FILE    *g_man;
 
 static pthread_mutex_t g_mx = PTHREAD_MUTEX_INITIALIZER;
@@ -30,8 +35,18 @@ static struct { const char *name; void (*fn)(const char *); } g_prov[NPROV];
 static int g_nprov;
 
 const char *ps2_statecap_dir(void)     { return g_dir; }
-int  ps2_statecap_gs_pending(void)     { return g_gspend != 0; }
-void ps2_statecap_gs_done(void)        { g_gspend = 0; }
+void ps2_statecap_gs_done(void)        { atomic_store(&g_gs, GS_IDLE); }
+
+int ps2_statecap_gs_claim(void) {
+    int asked = GS_ASKED;
+    if (atomic_load_explicit(&g_gs, memory_order_relaxed) != GS_ASKED) return 0;
+    return atomic_compare_exchange_strong(&g_gs, &asked, GS_COPYING);
+}
+
+static int gs_withdraw(void) {
+    int asked = GS_ASKED;
+    return atomic_compare_exchange_strong(&g_gs, &asked, GS_IDLE);
+}
 
 void ps2_statecap_register(const char *name, void (*fn)(const char *dir)) {
     if (g_nprov < NPROV) {
@@ -213,7 +228,7 @@ static void take(const char *why) {
     man("with the millisecond it finished, so the skew between parts is visible.");
     man("");
 
-    g_gspend = 1;
+    atomic_store(&g_gs, GS_ASKED);
 
     write_reader(g_dir);
     if (!PS2_ENV("PS2_SNAP_NORAM")) {
@@ -243,13 +258,16 @@ static void take(const char *why) {
     }
 
     r0 = now_ms();
-    for (i = 0; i < 300 && g_gspend; i++) snap_sleep_ms(10);
-    if (!g_gspend) {
-        man("gs             registers + targets written at the first frame after");
+    for (i = 0; i < 300 && atomic_load(&g_gs) != GS_IDLE; i++) snap_sleep_ms(10);
+    if (!gs_withdraw()) {
+        while (atomic_load(&g_gs) != GS_IDLE) snap_sleep_ms(10);
+        man("gs             registers + targets copied at the first frame after");
         man("               the trigger, %lu ms into the snapshot (%lu ms waiting)",
             now_ms() - t0, now_ms() - r0);
+        r0 = now_ms();
+        i = ps2_vk_statecap_write(g_dir);
+        man("targets        %d written at %lu ms (+%lu)", i, now_ms(), now_ms() - r0);
     } else {
-        g_gspend = 0;
         man("gs             NO FRAME within 3s -- the GS-side files are missing.");
         man("               That is itself a finding: the presenting thread was");
         man("               not reaching a frame while this snapshot was taken.");
