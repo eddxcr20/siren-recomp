@@ -102,5 +102,6 @@ done
 du -sh $U/* | sort -h
 cp $D/appimagetool /tmp/at; chmod +x /tmp/at
 ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 /tmp/at --no-appstream --runtime-file $D/runtime $A \
-    /trabajo/Siren-Recomp-x86_64.AppImage > $L/appimagetool.log 2>&1 || { tail -20 $L/appimagetool.log; exit 1; }
+    /trabajo/nuevo.AppImage > $L/appimagetool.log 2>&1 || { tail -20 $L/appimagetool.log; exit 1; }
+mv /trabajo/nuevo.AppImage /trabajo/Siren-Recomp-x86_64.AppImage
 ls -la /trabajo/*.AppImage

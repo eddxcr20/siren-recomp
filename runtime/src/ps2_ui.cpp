@@ -1408,10 +1408,13 @@ void page_game() {
         changed(0);
     }
     ImGui::SameLine(0.0f, gap);
-    if (card(tr(S_JAPANESE), tr(S_JAPANESE_SUB), japanese(), ImVec2(w, em() * 3.3f))) {
+    const bool locked = !g_game_ok && !japanese();
+    if (locked) ImGui::BeginDisabled();
+    if (card(tr(S_JAPANESE), tr(locked ? S_JAPANESE_LOCKED : S_JAPANESE_SUB), japanese(), ImVec2(w, em() * 3.3f))) {
         ps2_cfg.voices = PS2_VOICES_JAPANESE;
         changed(0);
     }
+    if (locked) ImGui::EndDisabled();
     ImGui::Dummy(ImVec2(0.0f, em() * 0.3f));
     if (japanese()) {
         path_row(tr(S_JP_DISC),

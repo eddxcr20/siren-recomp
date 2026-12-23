@@ -226,6 +226,7 @@ extern "C" {
     X(SPANISH_SUB) \
     X(JAPANESE) \
     X(JAPANESE_SUB) \
+    X(JAPANESE_LOCKED) \
     X(JP_DISC) \
     X(JP_DISC_HELP) \
     X(JP_NAME) \

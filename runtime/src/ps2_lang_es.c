@@ -220,6 +220,7 @@ const char *const ps2_lang_es[S_COUNT] = {
     [S_SPANISH] = "Español",
     [S_SPANISH_SUB] = "El doblaje de la versión PAL",
     [S_JAPANESE] = "Japonés",
+    [S_JAPANESE_LOCKED] = "Prepara primero el juego",
     [S_JAPANESE_SUB] = "De SIREN (Japón): necesita ese disco",
     [S_JP_DISC] = "Disco japonés",
     [S_JP_DISC_HELP] = "SIREN para PlayStation 2, Japón (SCPS-15053). Las voces de las películas, las escenas y los personajes se leen de él mientras juegas; solo se lee.",
