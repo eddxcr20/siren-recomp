@@ -108,6 +108,7 @@ void ps2_settings_disable_file(void);
 const char *ps2_settings_path(void);
 const char *ps2_settings_overlay_path(void);
 const char *ps2_settings_subs_path(void);
+const char *ps2_share_dir(void);
 void ps2_settings_set_path(char *dst, const char *src);
 void ps2_settings_touch(int dirty);
 int  ps2_settings_take_dirty(void);

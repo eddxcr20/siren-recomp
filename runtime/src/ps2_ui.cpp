@@ -2,6 +2,7 @@
 #include "ps2_ui.h"
 #include "ps2_i18n.h"
 #include "ps2_launcher_media.h"
+#include "ps2_game.h"
 #include "ps2_settings.h"
 #include "ps2_subs.h"
 #include "ps2_vfs.h"
@@ -50,6 +51,8 @@ struct DiscCheck { char path[PS2_PATH_MAX]; int rc = 1; char serial[16]; };
 DiscCheck g_es_check, g_jp_check;
 char g_ovl_key[3 * PS2_PATH_MAX + 16];
 bool g_ovl_ok;
+bool g_game_ok;
+bool g_game_checked;
 int g_build_seen = PS2_BUILD_IDLE;
 const char *const ES_SERIAL = "SCES_523.30";
 const char *const JP_SERIAL = "SCPS_150.53";
@@ -1233,7 +1236,17 @@ void refresh_checks() {
         g_ovl_ok = es_is_image() && jp_ok()
                 && ps2_vfs_overlay_matches(ps2_settings_overlay_path(), ps2_cfg.es_disc, ps2_cfg.jp_disc);
     }
+    if (!g_game_checked || build != g_build_seen) {
+        g_game_checked = true;
+        g_game_ok = ps2_game_ready();
+    }
     g_build_seen = build;
+}
+
+bool voices_pending() { return japanese() && !g_ovl_ok; }
+
+void prepare_all() {
+    ps2_lmedia_prepare(ps2_cfg.es_disc, voices_pending() ? ps2_cfg.jp_disc : nullptr, ps2_settings_overlay_path());
 }
 
 void SDLCALL pick_done(void *userdata, const char *const *files, int filter) {
@@ -1344,31 +1357,37 @@ void disc_status(const DiscCheck &c, const char *want, const char *name, const c
 }
 
 void overlay_status() {
-    char line[256];
-    float progress = 0.0f;
-    const int build = ps2_lmedia_build_status(line, sizeof line, &progress);
-    if (build == PS2_BUILD_RUNNING) {
-        char overlay[64];
-        snprintf(overlay, sizeof overlay, tr(S_VOICES_PREPARING), (double)(progress * 100.0f));
-        ImGui::ProgressBar(progress, ImVec2(-FLT_MIN, 0.0f), overlay);
-        muted_wrapped(line);
-        return;
-    }
     if (g_ovl_ok) {
         char text[PS2_PATH_MAX + 64];
         snprintf(text, sizeof text, tr(S_VOICES_READY), base_name(ps2_settings_overlay_path()));
         status_line(true, text);
         return;
     }
-    if (build == PS2_BUILD_FAILED) status_line(false, line);
-    if (!es_is_image()) {
-        status_line(false, tr(S_VOICES_NEED_IMAGE));
+    if (!es_is_image()) status_line(false, tr(S_VOICES_NEED_IMAGE));
+}
+
+void prepare_status() {
+    char line[512];
+    float progress = 0.0f;
+    const int build = ps2_lmedia_build_status(line, sizeof line, &progress);
+    if (build == PS2_BUILD_RUNNING) {
+        char label[64];
+        snprintf(label, sizeof label, tr(S_PREPARING), (double)(progress * 100.0f));
+        ImGui::ProgressBar(progress, ImVec2(-FLT_MIN, 0.0f), label);
+        muted_wrapped(line);
+        if (ImGui::Button(tr(S_CANCEL_PREPARE))) ps2_lmedia_build_cancel();
         return;
     }
-    if (!jp_ok()) return;
-    muted_wrapped(tr(S_VOICES_NOT_READY));
-    if (ImGui::Button(tr(S_VOICES_PREPARE)))
-        ps2_lmedia_build_overlay(ps2_cfg.es_disc, ps2_cfg.jp_disc, ps2_settings_overlay_path());
+    if (g_game_ok && !voices_pending()) {
+        status_line(true, tr(S_GAME_READY));
+        return;
+    }
+    if (build == PS2_BUILD_FAILED) status_line(false, line);
+    muted_wrapped(tr(g_game_ok ? S_VOICES_NOT_READY : voices_pending() ? S_GAME_AND_VOICES_NOT_READY : S_GAME_NOT_READY));
+    const bool ready = es_is_image() && es_ok() && (!japanese() || jp_ok());
+    if (!ready) ImGui::BeginDisabled();
+    if (ImGui::Button(tr(g_game_ok ? S_PREPARE_VOICES : S_PREPARE_GAME))) prepare_all();
+    if (!ready) ImGui::EndDisabled();
 }
 
 void page_game() {
@@ -1404,6 +1423,9 @@ void page_game() {
         muted_wrapped(tr(S_SPANISH_NOTE));
     }
 
+    section(tr(S_SEC_PREPARE));
+    prepare_status();
+
     section(tr(S_SEC_SUBTITLES));
     info_row(tr(S_SUBS_FILE), ps2_settings_subs_path(),
              tr(S_SUBS_FILE_HELP));
@@ -1424,9 +1446,8 @@ const char *play_blocker() {
     static char text[96];
     if (!ps2_cfg.es_disc[0]) return tr(S_BLOCK_CHOOSE_ES);
     if (!es_ok()) return tr(S_BLOCK_BAD_ES);
-    if (!japanese()) return nullptr;
-    if (!es_is_image()) return tr(S_BLOCK_ES_FOLDER);
-    if (!jp_ok()) return tr(S_BLOCK_CHOOSE_JP);
+    if (!es_is_image() && (japanese() || !g_game_ok)) return tr(S_BLOCK_ES_FOLDER);
+    if (japanese() && !jp_ok()) return tr(S_BLOCK_CHOOSE_JP);
     float progress = 0.0f;
     if (ps2_lmedia_build_status(nullptr, 0, &progress) == PS2_BUILD_RUNNING) {
         snprintf(text, sizeof text, tr(S_BLOCK_PREPARING), (double)(progress * 100.0f));
@@ -1675,7 +1696,7 @@ void play_bar(ImVec2 b, bool launcher) {
         ps2_log("launcher: quit");
     }
     const char *blocked = launcher ? play_blocker() : nullptr;
-    const bool prepare = launcher && !blocked && japanese() && !g_ovl_ok;
+    const bool prepare = launcher && !blocked && (!g_game_ok || voices_pending());
     if (blocked) {
         const float tw = ImGui::CalcTextSize(blocked).x;
         ImGui::GetWindowDrawList()->AddText(ImVec2(x - qw - em() * 1.8f - tw, y + (bh - ImGui::GetTextLineHeight()) * 0.5f),
@@ -1687,7 +1708,7 @@ void play_bar(ImVec2 b, bool launcher) {
         g_launch_focus = false;
     }
     if (blocked) ImGui::BeginDisabled();
-    bool play = primary_button(!launcher ? tr(S_RESUME) : prepare ? tr(S_PREPARE_VOICES) : tr(S_PLAY), ImVec2(bw, bh));
+    bool play = primary_button(!launcher ? tr(S_RESUME) : !prepare ? tr(S_PLAY) : g_game_ok ? tr(S_PREPARE_VOICES) : tr(S_PREPARE_GAME), ImVec2(bw, bh));
     if (blocked) ImGui::EndDisabled();
     static int frames;
     const char *autoplay = getenv("PS2_LAUNCHER_PLAY");
@@ -1698,7 +1719,7 @@ void play_bar(ImVec2 b, bool launcher) {
         return;
     }
     if (prepare) {
-        ps2_lmedia_build_overlay(ps2_cfg.es_disc, ps2_cfg.jp_disc, ps2_settings_overlay_path());
+        prepare_all();
         g_page = PAGE_GAME;
         return;
     }

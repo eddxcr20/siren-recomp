@@ -1,4 +1,5 @@
 #include "ps2_runtime.h"
+#include "ps2_game.h"
 #include "ps2_iopx.h"
 #include "ps2_vk_texstore.h"
 #include "ps2_settings.h"
@@ -25,9 +26,6 @@
 #ifdef _WIN32
 #include <windows.h>
 #endif
-
-extern const u32 ps2_image_base;
-extern const u32 ps2_image_size;
 
 void ps2_build_dispatch(void);
 void ps2_gs_init(void);
@@ -80,18 +78,28 @@ static int load_image(const char *dir) {
     fseek(fp, 0, SEEK_END);
     n = ftell(fp);
     fseek(fp, 0, SEEK_SET);
-    if ((u32)n != ps2_image_size)
+    if ((u32)n != ps2_game_code->image_size)
         ps2_log("warning: image is %ld bytes, generator recorded %u",
-                n, ps2_image_size);
-    dst = ps2_ram + (ps2_image_base & (PS2_RAM_SIZE - 1u));
+                n, ps2_game_code->image_size);
+    dst = ps2_ram + (ps2_game_code->image_base & (PS2_RAM_SIZE - 1u));
     if (fread(dst, 1, (size_t)n, fp) != (size_t)n) {
         fclose(fp);
         fprintf(stderr, "short read on memory image\n");
         return -1;
     }
     fclose(fp);
-    ps2_log("image: %ld bytes loaded at %08X", n, ps2_image_base);
+    ps2_log("image: %ld bytes loaded at %08X", n, ps2_game_code->image_base);
     return 0;
+}
+
+static int start_game_code(void) {
+    if (ps2_game_load() != 0) {
+        fprintf(stderr, "the game is not prepared in '%s': open the launcher, or run ./compilar.sh\n",
+                ps2_game_dir());
+        return -1;
+    }
+    ps2_build_dispatch();
+    return load_image(ps2_game_dir());
 }
 
 static void dump_framebuffer(const char *path) {
@@ -427,7 +435,6 @@ bad:
 
 int main(int argc, char **argv) {
     ps2_settings_defaults(&ps2_cfg);
-    const char *dir = ".";
     const char *disc = NULL;
     const char *undub = NULL, *jp_disc = NULL, *read_sectors = NULL, *subs = NULL;
     const char *renderer = NULL;
@@ -450,7 +457,7 @@ int main(int argc, char **argv) {
 #endif
 
     for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--data") && i + 1 < argc) dir = argv[++i];
+        if (!strcmp(argv[i], "--data") && i + 1 < argc) ps2_game_set_dir(argv[++i]);
         else if (!strcmp(argv[i], "--dump-state") && i + 1 < argc)
             ps2_state_dump_arm(argv[++i]);
         else if (!strcmp(argv[i], "--frames") && i + 1 < argc)
@@ -589,8 +596,7 @@ int main(int argc, char **argv) {
                 ps2_log("watch: reporting every store to %08X..%08X",
                         ps2_watch_addr, ps2_watch_last);
         } }
-    ps2_log("ps2recomp runtime: %u recompiled functions, entry %08X",
-            ps2_func_count, ps2_entry_point);
+    if (ps2_game_ready()) ps2_game_load();
     if (want_profile) {
 #if PS2_DIAG
         ps2_prof_enable(0x00100000u, 0x00300000u);
@@ -653,8 +659,6 @@ int main(int argc, char **argv) {
         ps2_gfxq_forbid("a capture is configured");
     }
     ps2_gfxq_init();
-    ps2_build_dispatch();
-    if (load_image(dir) != 0) return 1;
     ps2_mkdir_p("out");
     if ((undub || jp_disc) && (!undub || !jp_disc)) {
         fprintf(stderr, "--undub and --jp-disc go together\n");
@@ -685,6 +689,7 @@ int main(int argc, char **argv) {
     want_launcher = want_launcher && want_video && !want_hidden && !max_vblanks && !read_sectors
                  && !getenv("PS2_PAD_SCRIPT") && !getenv("PS2_PAD_PLAY");
     if (!want_launcher) {
+        if (start_game_code() != 0) return 1;
         if (open_disc(undub != NULL) != 0) return 1;
         if (read_sectors) return dump_disc_sectors(read_sectors);
     } else {
@@ -711,6 +716,10 @@ int main(int argc, char **argv) {
             ps2_video_shutdown();
             return relaunch_without_launcher(argc, argv);
         }
+        if (start_game_code() != 0) {
+            if (want_video) ps2_video_shutdown();
+            return 1;
+        }
         if (open_disc(ps2_ui_launcher_state() == PS2_LAUNCH_PLAY
                       && ps2_cfg.voices == PS2_VOICES_JAPANESE) != 0) {
             if (want_video) ps2_video_shutdown();
@@ -735,9 +744,9 @@ int main(int argc, char **argv) {
     }
 
     t0 = clock();
-    ps2_log("entering recompiled guest at %08X", ps2_entry_point);
+    ps2_log("entering recompiled guest at %08X", ps2_game_code->entry_point);
     ps2_fpu_ee_mode();
-    ps2_dispatch(&ps2_cpu, ps2_entry_point);
+    ps2_dispatch(&ps2_cpu, ps2_game_code->entry_point);
     watchdog_armed = 0;
     ps2_log("guest entry returned after %.2fs",
             (double)(clock() - t0) / CLOCKS_PER_SEC);

@@ -19,6 +19,8 @@ typedef int16_t  s16;
 typedef int32_t  s32;
 typedef int64_t  s64;
 
+#define PS2_TLS_DIRECT __attribute__((tls_model("initial-exec")))
+
 #if defined(__clang__) && __clang_major__ >= 13
 #  define PS2_TAIL __attribute__((musttail))
 #elif defined(__GNUC__) && __GNUC__ >= 15
@@ -142,16 +144,11 @@ typedef struct ps2_func_entry {
     ps2_fn fn;
 } ps2_func_entry;
 
-extern const ps2_func_entry ps2_func_table[];
-extern const unsigned ps2_func_count;
-extern const u32 ps2_entry_point;
 
 typedef struct ps2_symbol {
     u32 addr;
     const char *name;
 } ps2_symbol;
-extern const ps2_symbol ps2_symbols[];
-extern const unsigned ps2_symbol_count;
 const char *ps2_symbol_name(u32 addr);
 int  ps2_symbol_add(u32 addr, const char *name);
 u32  ps2_symbol_find(const char *name);
@@ -377,7 +374,7 @@ void ps2_trap(ps2_ctx *ctx, u32 insn);
 void ps2_unimplemented(ps2_ctx *ctx, u32 pc, u32 insn);
 void ps2_dispatch(ps2_ctx *ctx, u32 addr);
 #if defined(__clang__)
-extern _Thread_local u32 ps2_dispatch_target;
+extern PS2_TLS_DIRECT _Thread_local u32 ps2_dispatch_target;
 void ps2_dispatch_via(ps2_ctx *ctx);
 #  ifdef PS2_GENERATED_CODE
 #    define ps2_dispatch(c, a) ps2_dispatch_via((ps2_dispatch_target = (a), (c)))

@@ -1,3 +1,4 @@
+#include "ps2_game.h"
 #include "ps2_runtime.h"
 #include "ps2_hle.h"
 #include "ps2_iopx.h"
@@ -934,7 +935,7 @@ void ps2_syscall(ps2_ctx *ctx) {
         for (u32 i = 0; i < len; i++) ps2_w8(dst + i, ps2_r8(src + i));
         RET(0); return;
     }
-    case 91: RET(ps2_entry_point); return;
+    case 91: RET(ps2_game_code->entry_point); return;
 
     case 74: osd_param = A0; RET(0); return;
     case 75: s32w(A0, osd_param); RET(0); return;

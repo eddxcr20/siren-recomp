@@ -23,6 +23,7 @@ extern "C" {
     X(QUIT) \
     X(RESUME) \
     X(PREPARE_VOICES) \
+    X(PREPARE_GAME) \
     X(FOOTER_LAUNCHER) \
     X(FOOTER_MENU) \
     X(YES) \
@@ -205,11 +206,15 @@ extern "C" {
     X(DISC_FOLDER_BAD) \
     X(DISC_GONE) \
     X(DISC_NOT_PS2) \
-    X(VOICES_PREPARING) \
+    X(PREPARING) \
+    X(SEC_PREPARE) \
+    X(GAME_READY) \
+    X(GAME_NOT_READY) \
+    X(GAME_AND_VOICES_NOT_READY) \
+    X(CANCEL_PREPARE) \
     X(VOICES_READY) \
     X(VOICES_NEED_IMAGE) \
     X(VOICES_NOT_READY) \
-    X(VOICES_PREPARE) \
     X(GAME_TITLE) \
     X(SEC_SPANISH_DISC) \
     X(DISC_IMAGE) \

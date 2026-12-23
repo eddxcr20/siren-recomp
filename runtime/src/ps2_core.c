@@ -1,3 +1,4 @@
+#include "ps2_game.h"
 #include "ps2_runtime.h"
 #include "ps2_iopx.h"
 
@@ -164,20 +165,20 @@ static u32 ps2_text_lo, ps2_text_hi;
 void ps2_build_dispatch(void) {
     unsigned i;
     u32 lo = 0xFFFFFFFFu, hi = 0;
-    for (i = 0; i < ps2_func_count; i++) {
-        if (ps2_func_table[i].addr < lo) lo = ps2_func_table[i].addr;
-        if (ps2_func_table[i].addr > hi) hi = ps2_func_table[i].addr;
+    for (i = 0; i < ps2_game_code->func_count; i++) {
+        if (ps2_game_code->funcs[i].addr < lo) lo = ps2_game_code->funcs[i].addr;
+        if (ps2_game_code->funcs[i].addr > hi) hi = ps2_game_code->funcs[i].addr;
     }
     ps2_text_lo = lo;
     ps2_text_hi = hi + 4;
     ps2_fn_index = (ps2_fn *)calloc((ps2_text_hi - ps2_text_lo) / 4 + 1,
                                     sizeof(ps2_fn));
     if (!ps2_fn_index) ps2_fatal("out of memory building dispatch table");
-    for (i = 0; i < ps2_func_count; i++)
-        ps2_fn_index[(ps2_func_table[i].addr - ps2_text_lo) >> 2] =
-            ps2_func_table[i].fn;
+    for (i = 0; i < ps2_game_code->func_count; i++)
+        ps2_fn_index[(ps2_game_code->funcs[i].addr - ps2_text_lo) >> 2] =
+            ps2_game_code->funcs[i].fn;
     ps2_log("dispatch: %u functions, index %08X..%08X (%u slots)",
-            ps2_func_count, ps2_text_lo, ps2_text_hi,
+            ps2_game_code->func_count, ps2_text_lo, ps2_text_hi,
             (ps2_text_hi - ps2_text_lo) / 4);
 }
 
@@ -266,8 +267,8 @@ void ps2_dispatch(ps2_ctx *ctx, u32 addr) {
     ps2_unknown_target(ctx, addr);
 }
 
-#if defined(__clang__)
-_Thread_local u32 ps2_dispatch_target;
+PS2_TLS_DIRECT _Thread_local u32 ps2_dispatch_target;
+void ps2_dispatch_via(ps2_ctx *ctx);
 
 void ps2_dispatch_via(ps2_ctx *ctx) {
     u32 addr = ps2_dispatch_target, off = addr - ps2_text_lo;
@@ -279,7 +280,6 @@ void ps2_dispatch_via(ps2_ctx *ctx) {
     }
     ps2_unknown_target(ctx, addr);
 }
-#endif
 
 void ps2_div(ps2_reg128 *lo, ps2_reg128 *hi, int pipe, s32 a, s32 b) {
     s32 q, r;
@@ -549,11 +549,11 @@ static runtime_symbol *rt_syms;
 static unsigned rt_nsyms, rt_csyms;
 
 const char *ps2_symbol_name(u32 addr) {
-    unsigned lo = 0, hi = ps2_symbol_count;
+    unsigned lo = 0, hi = ps2_game_code->symbol_count;
     while (lo < hi) {
         unsigned mid = (lo + hi) / 2;
-        if (ps2_symbols[mid].addr == addr) return ps2_symbols[mid].name;
-        if (ps2_symbols[mid].addr < addr) lo = mid + 1;
+        if (ps2_game_code->symbols[mid].addr == addr) return ps2_game_code->symbols[mid].name;
+        if (ps2_game_code->symbols[mid].addr < addr) lo = mid + 1;
         else hi = mid;
     }
     lo = 0;
@@ -571,8 +571,8 @@ int ps2_symbol_add(u32 addr, const char *name) {
     unsigned at = 0, lo = 0, hi = rt_nsyms;
     size_t len;
     if (!name || !*name) return -1;
-    for (unsigned i = 0; i < ps2_symbol_count; i++)
-        if (ps2_symbols[i].addr == addr) return -1;
+    for (unsigned i = 0; i < ps2_game_code->symbol_count; i++)
+        if (ps2_game_code->symbols[i].addr == addr) return -1;
     while (lo < hi) {
         unsigned mid = (lo + hi) / 2;
         if (rt_syms[mid].addr == addr) return -1;
@@ -602,8 +602,8 @@ int ps2_symbol_add(u32 addr, const char *name) {
 
 u32 ps2_symbol_find(const char *name) {
     if (!name) return 0;
-    for (unsigned i = 0; i < ps2_symbol_count; i++)
-        if (!strcmp(ps2_symbols[i].name, name)) return ps2_symbols[i].addr;
+    for (unsigned i = 0; i < ps2_game_code->symbol_count; i++)
+        if (!strcmp(ps2_game_code->symbols[i].name, name)) return ps2_game_code->symbols[i].addr;
     for (unsigned i = 0; i < rt_nsyms; i++)
         if (!strcmp(rt_syms[i].name, name)) return rt_syms[i].addr;
     return 0;

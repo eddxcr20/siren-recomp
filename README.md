@@ -43,8 +43,12 @@ Hoja de ruta:
   - [ ] Opciones de 60 Hz y pantalla ancha
   - [ ] Una partida completa con voces japonesas y subtítulos, con una lista
     de problemas conocidos
-- [x] **F7 Distribución**: un solo comando que revisa tus ISOs y compila el
-  port.
+- [ ] **F7 Distribución**
+  - [x] Un solo comando que revisa tus ISOs y compila el port
+  - [x] El lanzador prepara el juego desde tu ISO: el juego es una biblioteca
+    aparte que se genera en tu equipo
+  - [ ] Un archivo descargable (AppImage) que no pide instalar nada, también
+    en distribuciones viejas
 - [ ] **Renderizador nativo** (opcional): dibujar la geometría y la interfaz
   directamente en Vulkan en vez de pasar por el GS emulado.
 
@@ -80,7 +84,8 @@ Si también tienes el disco japonés, agrégalo para jugar con sus voces:
 
 `compilar.sh` revisa que tengas lo necesario (si falta algo, dice qué
 instalar), comprueba tus discos por hash, saca el ejecutable del juego, lo
-traduce a C junto con el microprograma VU1, compila el port y, con el disco
+traduce a C junto con el microprograma VU1, compila el lanzador y el juego y,
+con el disco
 japonés, prepara las voces. La primera vez tarda entre 3 y 10 minutos
 según el procesador; al repetirlo, por ejemplo tras un `git pull`, solo rehace
 lo que cambió. Las ISOs solo se
@@ -112,9 +117,8 @@ través de él.
 
 `compilar.sh` lo prepara si le das los dos discos. Para agregarlo después, en
 el lanzador abre **Archivos del juego**, elige **Japonés** en Voces, elige
-el disco japonés y pulsa **Preparar las voces japonesas** (o **Preparar
-voces**, donde estaba Jugar): corre esa preparación con `python3` y guarda el
-overlay como `undub.ovl` junto al archivo de configuración. A mano, y para
+el disco japonés y pulsa **Preparar voces**: corre esa preparación con
+`python3` y guarda el overlay como `undub.ovl` junto al archivo de configuración. A mano, y para
 arrancar sin el lanzador:
 
 ```sh
@@ -252,6 +256,11 @@ cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
 
 ## Estructura
 
+El ejecutable `siren` es el lanzador y el runtime, sin nada del juego. El
+código recompilado va en `libsiren_juego.so`, que `tools/port.py` genera a
+partir de tu disco y `siren` carga al jugar; si falta o es de otra versión, el
+lanzador ofrece prepararlo.
+
 - `config/`: lo que el recompilador necesita saber de SCES_523.30 (rangos de
   código, nombres de funciones, funciones que reemplaza el runtime).
 - `tools/ps2recomp/`: el recompilador del EE (R5900), de ELF a C.
@@ -259,7 +268,8 @@ cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
   microcódigo VU1.
 - `tools/pcsx2ref/`: corre PCSX2 como referencia (trazas, savestates y
   comparaciones de RAM y de cuadros por PINE).
-- `tools/port.py`: lo que corre `compilar.sh`.
+- `tools/port.py`: lo que corren `compilar.sh` y el botón **Preparar juego**
+  del lanzador.
 - `tools/*.py`: lectores de los formatos del juego (SIREN.TBL, SLDI, PSS,
   ADPCM), las herramientas del undub y las de subtítulos (`voices.py`,
   `subtitles.py`).

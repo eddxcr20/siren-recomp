@@ -3,13 +3,14 @@ import hashlib
 import os
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
 import tempfile
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -33,6 +34,18 @@ void f(void){ TAIL return g(); }
 int main(void){ f(); return 0; }
 """
 JOB_KB = 1 << 20
+INCLUDE = ROOT / "runtime" / "include"
+MODULE = ROOT / "runtime" / "game" / "ps2_game_module.c"
+GAME_LIB = "libsiren_juego.so"
+GAME_IMAGE = "ps2_image.bin"
+GAME_HEADERS = ("ps2_runtime.h", "ps2_mmi.h", "ps2_vu0.h", "ps2_vu_exec.h", "ps2_vu_recomp.h", "ps2_game.h")
+GAME_FLAGS = ("-std=gnu23", "-fPIC", "-fvisibility=hidden", "-fno-strict-aliasing", "-fwrapv", "-frounding-math", "-w")
+CODE_FLAGS = ("-O1", "-DPS2_GENERATED_CODE=1")
+LINK_FLAGS = ("-shared", "-nostdlib", "-Wl,-Bsymbolic")
+OVERLAY_STAGES = 32
+VU1_COST = 1
+PER_FILE = 50
+RECOMPILE_SHARE = 0.15
 PACKAGES = {
     "pacman": "sudo pacman -Syu --needed base-devel cmake ninja pkgconf shaderc sdl3 vulkan-headers vulkan-icd-loader",
     "apt-get": "sudo apt install build-essential clang cmake ninja-build pkg-config glslc libsdl3-dev libvulkan-dev",
@@ -116,6 +129,19 @@ def compiler_pairs() -> list[tuple[str, str]]:
     return pairs
 
 
+def find_c_compiler() -> str:
+    bundled = os.environ.get("PS2_CC")
+    if bundled:
+        return bundled
+    pairs = compiler_pairs()
+    if not os.environ.get("CC"):
+        pairs.sort(key=lambda pair: not pair[0].startswith("clang"))
+    for cc, _ in pairs:
+        if shutil.which(cc) and has_musttail(cc):
+            return cc
+    raise PortError("Falta un compilador de C con musttail (GCC 15+ o Clang 19+)")
+
+
 def find_compilers() -> tuple[str, str] | None:
     for cc, cxx in compiler_pairs():
         if shutil.which(cc) and shutil.which(cxx) and has_musttail(cc):
@@ -145,7 +171,7 @@ def check_requirements() -> tuple[str, str]:
     return compilers
 
 
-def run_logged(cmd: list[str], log: Path, cwd: Path, progress: bool = False) -> None:
+def run_logged(cmd: list[str], log: Path, cwd: Path, progress: bool = False, on_line=None) -> None:
     show = progress and sys.stdout.isatty()
     with log.open("a", encoding="utf-8") as out:
         out.write("$ " + " ".join(cmd) + "\n")
@@ -156,6 +182,8 @@ def run_logged(cmd: list[str], log: Path, cwd: Path, progress: bool = False) -> 
             try:
                 for line in proc.stdout:
                     out.write(line)
+                    if on_line:
+                        on_line(line)
                     step = re.match(r"\[\s*\d+(?:/\d+|%)\]", line)
                     if show and step:
                         print(f"\r  {step.group()} ", end="", flush=True)
@@ -169,13 +197,19 @@ def run_logged(cmd: list[str], log: Path, cwd: Path, progress: bool = False) -> 
         raise PortError(f"{tail}\n\nFalló: {' '.join(cmd[:4])} …\nRegistro completo: {log}")
 
 
-def recompile_stamp(elf: bytes) -> str:
-    h = hashlib.sha256(elf)
+def diag() -> bool:
+    return os.environ.get("PS2_DIAG", "0") not in ("", "0")
+
+
+def game_id() -> str:
+    """What the game library depends on besides the disc. The launcher is built with the same id."""
+    h = hashlib.sha256(repr((GAME_FLAGS, CODE_FLAGS, LINK_FLAGS, VU1_ENTRIES, PER_FILE, diag())).encode())
     sources = sorted(CONFIG.glob("SCES_523.30*.json"))
     sources += sorted((TOOLS / "ps2recomp").glob("*.py")) + sorted((TOOLS / "vumicro").glob("*.py"))
-    for path in sources + [Path(__file__).resolve()]:
+    sources += [INCLUDE / name for name in GAME_HEADERS] + [MODULE]
+    for path in sources:
         h.update(path.name.encode() + b"\0" + path.read_bytes())
-    return h.hexdigest()
+    return h.hexdigest()[:32]
 
 
 def sync_generated(fresh: Path, dest: Path) -> int:
@@ -195,21 +229,16 @@ def sync_generated(fresh: Path, dest: Path) -> int:
     return changed
 
 
-def recompile(elf: bytes, work: Path, log: Path) -> bool:
-    dest = work / "generated"
-    stamp = dest / "stamp"
-    want = recompile_stamp(elf)
-    if stamp.exists() and stamp.read_text() == want:
-        return False
-    elf_path = work / SPAIN.elf
-    if not elf_path.exists() or elf_path.read_bytes() != elf:
-        elf_path.write_bytes(elf)
-    with tempfile.TemporaryDirectory(dir=work, prefix="generated-") as tmp:
-        ee, vu = Path(tmp) / "ee", Path(tmp) / "vu"
+def recompile(elf: bytes, dest: Path, log: Path) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest, prefix="tmp-") as tmp:
+        ee, vu, elf_path = Path(tmp) / "ee", Path(tmp) / "vu", Path(tmp) / SPAIN.elf
         ee.mkdir()
         vu.mkdir()
+        elf_path.write_bytes(elf)
         name = str(CONFIG / SPAIN.elf)
-        ee_cmd = [sys.executable, "-m", "ps2recomp", str(elf_path), "-o", str(ee), "--game", name + ".json",
+        ee_cmd = [sys.executable, "-m", "ps2recomp", str(elf_path), "-o", str(ee), "--per-file", str(PER_FILE),
+                  "--game", name + ".json",
                   "--symbols", name + ".sdk_symbols.json", "--symbols", name + ".manual_symbols.json",
                   "--overrides", name + ".overrides.json"]
         vu_cmd = [sys.executable, "-m", "vumicro", "recomp", str(elf_path), "--at", "0x226400",
@@ -222,9 +251,76 @@ def recompile(elf: bytes, work: Path, log: Path) -> bool:
             for job in jobs:
                 job.result()
         os.replace(vu / VU1_FILE, ee / VU1_FILE)
-        stamp.unlink(missing_ok=True)
         sync_generated(ee, dest)
-    stamp.write_text(want)
+
+
+def game_ready(dest: Path) -> bool:
+    ident = dest / (GAME_LIB + ".id")
+    return (ident.is_file() and ident.read_text() == game_id()
+            and (dest / GAME_LIB).is_file() and (dest / GAME_IMAGE).is_file())
+
+
+def compile_unit(cc: str, source: Path, obj: Path, flags: list[str]) -> None:
+    fresh = obj.with_suffix(".part")
+    run = subprocess.run([cc, *flags, "-c", str(source), "-o", str(fresh)], capture_output=True, text=True,
+                         errors="replace")
+    if run.returncode:
+        raise PortError(f"{run.stderr[-3000:]}\n\nFalló la compilación de {source.name}")
+    os.replace(fresh, obj)
+
+
+def compile_game(dest: Path, report) -> None:
+    cc = find_c_compiler()
+    ident = game_id()
+    version = subprocess.run([cc, "--version"], capture_output=True, text=True).stdout
+    common = [*GAME_FLAGS, *os.environ.get("PS2_CC_FLAGS", "").split(), f"-I{INCLUDE}", f"-I{dest}",
+              f'-DPS2_GAME_ID="{ident}"', f"-DPS2_DIAG={int(diag())}"]
+    headers = b"".join((INCLUDE / name).read_bytes() for name in GAME_HEADERS) + (dest / "ps2_funcs.h").read_bytes()
+    objects = dest / "obj"
+    objects.mkdir(exist_ok=True)
+    units = []
+    for source in [*sorted(dest.glob("ps2_*.c")), MODULE]:
+        flags = common + (["-O2"] if source.name == VU1_FILE or source == MODULE else [*CODE_FLAGS])
+        key = hashlib.sha256(repr((version, flags)).encode() + headers + source.read_bytes()).hexdigest()[:16]
+        units.append((source, objects / f"{source.stem}-{key}.o", flags))
+    keep = {obj.name for _, obj, _ in units}
+    for old in objects.iterdir():
+        if old.name not in keep:
+            old.unlink()
+    pending = sorted((u for u in units if not u[1].exists()), key=lambda u: unit_cost(u[0]), reverse=True)
+    total = sum(unit_cost(source) for source, _, _ in units)
+    done = total - sum(unit_cost(source) for source, _, _ in pending)
+    pool = ThreadPoolExecutor(job_count())
+    try:
+        jobs = {pool.submit(compile_unit, cc, *unit): unit[0] for unit in pending}
+        for job in as_completed(jobs):
+            job.result()
+            done += unit_cost(jobs[job])
+            report(done / total)
+    finally:
+        pool.shutdown(cancel_futures=True)
+    fresh = dest / (GAME_LIB + ".part")
+    run = subprocess.run([cc, *os.environ.get("PS2_CC_FLAGS", "").split(), *LINK_FLAGS, "-o", str(fresh),
+                          *(str(obj) for _, obj, _ in units)], capture_output=True, text=True, errors="replace")
+    if run.returncode:
+        raise PortError(f"{run.stderr[-3000:]}\n\nFalló el enlace del juego")
+    os.replace(fresh, dest / GAME_LIB)
+    (dest / (GAME_LIB + ".id")).write_text(ident)
+
+
+def unit_cost(source: Path) -> int:
+    return source.stat().st_size * (VU1_COST if source.name == VU1_FILE else 1)
+
+
+def prepare_game(elf: bytes, dest: Path, log: Path, report) -> bool:
+    if game_ready(dest):
+        report(1.0, "El juego ya está preparado")
+        return False
+    (dest / (GAME_LIB + ".id")).unlink(missing_ok=True)
+    report(0.0, "Traduciendo el código del juego")
+    recompile(elf, dest, log)
+    report(RECOMPILE_SHARE, "Compilando el juego")
+    compile_game(dest, lambda f: report(RECOMPILE_SHARE + (1 - RECOMPILE_SHARE) * f, "Compilando el juego"))
     return True
 
 
@@ -257,13 +353,18 @@ def overlay_ready(path: Path, es: Path, jp: Path) -> bool:
         return False
 
 
-def build_overlay(path: Path, es: Path, jp: Path, log: Path) -> bool:
+def build_overlay(path: Path, es: Path, jp: Path, log: Path, report=None) -> bool:
     if overlay_ready(path, es, jp):
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
     fresh = path.with_name(path.name + ".tmp")
-    run_logged([sys.executable, str(TOOLS / "overlay.py"), "build", "--es-iso", str(es), "--jp-iso", str(jp),
-                "-o", str(fresh)], log, TOOLS)
+
+    def on_line(line: str) -> None:
+        stage = re.search(r"stage (\d+)", line)
+        if stage and report:
+            report(min(1.0, int(stage.group(1)) / OVERLAY_STAGES))
+    run_logged([sys.executable, "-u", str(TOOLS / "overlay.py"), "build", "--es-iso", str(es), "--jp-iso", str(jp),
+                "-o", str(fresh)], log, TOOLS, on_line=on_line)
     os.replace(fresh, path)
     return True
 
@@ -350,12 +451,20 @@ def run(es: Path, jp: Path | None) -> None:
         worker = threading.Thread(target=prepare, daemon=True)
         worker.start()
 
-    stage = Stage("Traducir el código del juego a C")
-    stage.done("listo" if recompile(elf, WORK, logs / "recompilar.log") else "sin cambios")
-
-    stage = Stage("Compilar el port")
+    stage = Stage("Compilar el lanzador")
     compile_port(build, compilers, logs / "compilar.log")
     stage.done("listo")
+
+    stage = Stage("Traducir y compilar el juego")
+    show = sys.stdout.isatty()
+
+    def report(fraction: float, text: str) -> None:
+        if show:
+            print(f"\r  {fraction * 100:3.0f} % ", end="", flush=True)
+    changed = prepare_game(elf, WORK / "generated", logs / "recompilar.log", report)
+    if show:
+        print("\r", end="")
+    stage.done("listo" if changed else "sin cambios")
 
     if worker:
         say("Voces japonesas (la primera vez tardan unos minutos)")
@@ -368,7 +477,79 @@ def run(es: Path, jp: Path | None) -> None:
     say("\nPara jugar: ./jugar.sh")
 
 
+class Progress:
+    """One bar for the game and the voices, printed as '@ fraction text' for the launcher."""
+
+    def __init__(self, voices: bool) -> None:
+        self.lock = threading.Lock()
+        self.parts = {"game": 0.0, "voices": 0.0 if voices else 1.0}
+        self.weights = {"game": 0.6 if voices else 1.0, "voices": 0.4 if voices else 0.0}
+        self.text = ""
+
+    def __call__(self, part: str, fraction: float, text: str = "") -> None:
+        with self.lock:
+            self.parts[part] = fraction
+            self.text = text or self.text
+            total = sum(self.parts[k] * w for k, w in self.weights.items())
+            say(f"@ {total:.3f} {self.text}")
+
+
+def prepare(es: Path, jp: Path | None, overlay: Path | None, dest: Path) -> None:
+    dest.mkdir(parents=True, exist_ok=True)
+    logs = dest / "registros"
+    logs.mkdir(exist_ok=True)
+    for old in logs.glob("*.log"):
+        old.unlink()
+    say("@ 0.000 Revisando los discos")
+    elf = read_elf(es, SPAIN)
+    if jp:
+        read_elf(jp, JAPAN)
+    progress = Progress(jp is not None)
+    if game_ready(dest):
+        progress.weights = {"game": 0.0, "voices": 1.0}
+    with ThreadPoolExecutor() as pool:
+        jobs = [pool.submit(prepare_game, elf, dest, logs / "recompilar.log",
+                            lambda f, text="": progress("game", f, text))]
+        if jp and overlay:
+            def voices() -> None:
+                build_overlay(overlay, es, jp, logs / "voces.log", lambda f: progress("voices", f))
+                progress("voices", 1.0, "Preparando las voces japonesas" if progress.parts["game"] >= 1 else "")
+            jobs.append(pool.submit(voices))
+        if jp:
+            jobs[0].add_done_callback(lambda job: progress("game", 1.0, "Preparando las voces japonesas"))
+        for job in as_completed(jobs):
+            job.result()
+    shutil.rmtree(dest / "obj", ignore_errors=True)
+    for path in [*dest.glob("ps2_*.c"), *dest.glob("ps2_*.h")]:
+        path.unlink()
+    say("@ 1.000 Listo")
+
+
+def launcher_main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(prog="port.py preparar", description="Prepara el juego para el lanzador.")
+    parser.add_argument("--es", type=Path, required=True)
+    parser.add_argument("--jp", type=Path)
+    parser.add_argument("--overlay", type=Path)
+    parser.add_argument("--salida", type=Path, required=True)
+    args = parser.parse_args(argv)
+    signal.signal(signal.SIGTERM, lambda *_: os._exit(143))
+    try:
+        prepare(args.es, args.jp, args.overlay, args.salida.resolve())
+    except PortError as e:
+        lines = [line for line in str(e).splitlines() if line.strip()]
+        (args.salida / "registros" / "error.log").write_text(str(e), encoding="utf-8")
+        say(f"! {lines[-1] if len(lines) == 1 or 'Falló' in lines[-1] else lines[-2]}")
+        return 1
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:2] == ["preparar"]:
+        return launcher_main(sys.argv[2:])
+    if sys.argv[1:2] == ["id"]:
+        text = f'#define PS2_GAME_ID "{game_id()}"\n'
+        Path(sys.argv[2]).write_text(text)
+        return 0
     parser = argparse.ArgumentParser(
         prog="compilar.sh",
         description="Revisa tus discos y compila el port. Al repetirlo solo rehace lo que cambió.")

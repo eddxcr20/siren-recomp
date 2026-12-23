@@ -18,7 +18,7 @@ int  ps2_lmedia_state(void);
 int  ps2_lmedia_take_frame(uint8_t *rgba, unsigned *serial, float *fade);
 int  ps2_lmedia_take_logo(uint8_t **rgba, int *w, int *h);
 
-int  ps2_lmedia_build_overlay(const char *es_disc, const char *jp_disc, const char *out);
+int  ps2_lmedia_prepare(const char *es_disc, const char *jp_disc, const char *overlay);
 int  ps2_lmedia_build_status(char *line, size_t cap, float *progress);
 void ps2_lmedia_build_cancel(void);
 

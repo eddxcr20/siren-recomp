@@ -1,6 +1,8 @@
 #include "ps2_runtime.h"
 #include "ps2_i18n.h"
 #include "ps2_launcher_media.h"
+#include "ps2_game.h"
+#include "ps2_settings.h"
 #include "ps2_vfs.h"
 
 #include <stdio.h>
@@ -14,13 +16,14 @@ void ps2_lmedia_stop(void) {}
 int  ps2_lmedia_state(void) { return PS2_MEDIA_NO_FFMPEG; }
 int  ps2_lmedia_take_frame(uint8_t *rgba, unsigned *serial, float *fade) { return 0; }
 int  ps2_lmedia_take_logo(uint8_t **rgba, int *w, int *h) { return 0; }
-int  ps2_lmedia_build_overlay(const char *es_disc, const char *jp_disc, const char *out) { return -1; }
+int  ps2_lmedia_prepare(const char *es_disc, const char *jp_disc, const char *overlay) { return -1; }
 int  ps2_lmedia_build_status(char *line, size_t cap, float *progress) { return PS2_BUILD_IDLE; }
 void ps2_lmedia_build_cancel(void) {}
 
 #else
 
 #include <errno.h>
+#include <stdatomic.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <signal.h>
@@ -31,15 +34,10 @@ void ps2_lmedia_build_cancel(void) {}
 
 extern char **environ;
 
-#ifndef PS2_TOOLS_DIR
-#define PS2_TOOLS_DIR "tools"
-#endif
-
 #define FRAME_BYTES ((size_t)PS2_LMEDIA_W * PS2_LMEDIA_H * 4u)
 #define FEED_SECTORS 32u
 #define FRAME_NS 40000000ull
 #define FADE_FRAMES 25.0f
-#define BUILD_STAGES 32.0f
 
 typedef struct {
     const char *disc;
@@ -64,6 +62,7 @@ static pthread_t build_thread;
 static int build_live;
 static pthread_mutex_t build_lock = PTHREAD_MUTEX_INITIALIZER;
 static pid_t build_child = -1;
+static atomic_int build_cancelled;
 static int build_state = PS2_BUILD_IDLE;
 static char build_line[256];
 static float build_progress;
@@ -141,9 +140,10 @@ static int cloexec_pipe(int fd[2]) {
 }
 
 static int spawn(const char *prog, char *const argv[], int *to_child, int *from_child, pid_t *pid,
-                 int merge_stderr) {
+                 int worker) {
     int in[2] = { -1, -1 }, out[2], r;
     posix_spawn_file_actions_t fa;
+    posix_spawnattr_t attr;
     if (to_child && cloexec_pipe(in) != 0) return -1;
     if (cloexec_pipe(out) != 0) {
         if (to_child) {
@@ -156,9 +156,15 @@ static int spawn(const char *prog, char *const argv[], int *to_child, int *from_
     if (to_child) posix_spawn_file_actions_adddup2(&fa, in[0], 0);
     else posix_spawn_file_actions_addopen(&fa, 0, "/dev/null", O_RDONLY, 0);
     posix_spawn_file_actions_adddup2(&fa, out[1], 1);
-    if (merge_stderr) posix_spawn_file_actions_adddup2(&fa, out[1], 2);
+    if (worker) posix_spawn_file_actions_adddup2(&fa, out[1], 2);
     else posix_spawn_file_actions_addopen(&fa, 2, "/dev/null", O_WRONLY, 0);
-    r = posix_spawnp(pid, prog, &fa, NULL, argv, environ);
+    posix_spawnattr_init(&attr);
+    if (worker) {
+        posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETPGROUP);
+        posix_spawnattr_setpgroup(&attr, 0);
+    }
+    r = posix_spawnp(pid, prog, &fa, &attr, argv, environ);
+    posix_spawnattr_destroy(&attr);
     posix_spawn_file_actions_destroy(&fa);
     if (to_child) close(in[0]);
     close(out[1]);
@@ -403,26 +409,31 @@ static void build_set(int state, const char *line, float progress) {
 }
 
 static void *build_main(void *arg) {
-    char script[1100], tmp[1100], line[512];
+    char script[1100], line[512], why[300] = "";
+    const char *python = getenv("PS2_PYTHON");
     char *argv[16];
     int argc = 0, from_child, status;
     size_t len = 0;
     pid_t pid;
     (void)arg;
-    snprintf(script, sizeof script, "%s/overlay.py", PS2_TOOLS_DIR);
-    snprintf(tmp, sizeof tmp, "%s.part", build_out);
-    argv[argc++] = "python3";
-    argv[argc++] = "-u";
+    if (!python || !*python) python = "python3";
+    snprintf(script, sizeof script, "%s/tools/port.py", ps2_share_dir());
+    argv[argc++] = (char *)python;
+    argv[argc++] = "-uB";
     argv[argc++] = script;
-    argv[argc++] = "build";
-    argv[argc++] = "--es-iso";
+    argv[argc++] = "preparar";
+    argv[argc++] = "--salida";
+    argv[argc++] = (char *)ps2_game_dir();
+    argv[argc++] = "--es";
     argv[argc++] = build_es;
-    argv[argc++] = "--jp-iso";
-    argv[argc++] = build_jp;
-    argv[argc++] = "-o";
-    argv[argc++] = tmp;
+    if (build_jp[0]) {
+        argv[argc++] = "--jp";
+        argv[argc++] = build_jp;
+        argv[argc++] = "--overlay";
+        argv[argc++] = build_out;
+    }
     argv[argc] = NULL;
-    if (spawn("python3", argv, NULL, &from_child, &pid, 1) != 0) {
+    if (spawn(python, argv, NULL, &from_child, &pid, 1) != 0) {
         build_set(PS2_BUILD_FAILED, ps2_tr(S_BUILD_NO_PYTHON), -1.0f);
         return NULL;
     }
@@ -434,38 +445,39 @@ static void *build_main(void *arg) {
         ssize_t r = read(from_child, &c, 1);
         if (r < 0 && errno == EINTR) continue;
         if (r <= 0) break;
-        if (c != '\n' && len + 1 < sizeof line) {
-            line[len++] = c;
+        if (c != '\n') {
+            if (len + 1 < sizeof line) line[len++] = c;
             continue;
         }
         line[len] = 0;
         len = 0;
-        {
-            const char *st = strstr(line, "stage ");
-            float progress = st ? (float)atoi(st + 6) / BUILD_STAGES : -1.0f;
-            const char *shown = line;
-            while (*shown == ' ') shown++;
-            if (*shown) build_set(PS2_BUILD_RUNNING, shown, progress > 1.0f ? 1.0f : progress);
+        if (line[0] == '@') {
+            char *text;
+            float progress = strtof(line + 1, &text);
+            build_set(PS2_BUILD_RUNNING, text + (*text == ' '), progress > 1.0f ? 1.0f : progress);
+        } else if (line[0]) {
+            ps2_log("launcher: prepare: %s", line);
+            snprintf(why, sizeof why, "%.290s", line[0] == '!' ? line + 2 : line);
         }
     }
     close(from_child);
     reap(&build_lock, &build_child, &status);
-    if (status == 0 && rename(tmp, build_out) == 0) {
+    if (status == 0) {
         build_set(PS2_BUILD_DONE, ps2_tr(S_BUILD_READY), 1.0f);
-        ps2_log("launcher: undub overlay written to %s", build_out);
+        ps2_log("launcher: the game is ready in %s", ps2_game_dir());
+    } else if (atomic_load(&build_cancelled)) {
+        build_set(PS2_BUILD_IDLE, "", 0.0f);
+        ps2_log("launcher: preparation cancelled");
     } else {
-        char why[300];
-        remove(tmp);
-        pthread_mutex_lock(&build_lock);
-        snprintf(why, sizeof why, ps2_tr(S_BUILD_FAILED), build_line);
-        pthread_mutex_unlock(&build_lock);
-        build_set(PS2_BUILD_FAILED, why, -1.0f);
-        ps2_log("launcher: tools/overlay.py build exited with status %d: %s", status, why);
+        char text[400];
+        snprintf(text, sizeof text, ps2_tr(S_BUILD_FAILED), why);
+        build_set(PS2_BUILD_FAILED, text, -1.0f);
+        ps2_log("launcher: tools/port.py exited with status %d: %s", status, why);
     }
     return NULL;
 }
 
-int ps2_lmedia_build_overlay(const char *es_disc, const char *jp_disc, const char *out) {
+int ps2_lmedia_prepare(const char *es_disc, const char *jp_disc, const char *overlay) {
     int state;
     pthread_mutex_lock(&build_lock);
     state = build_state;
@@ -473,13 +485,15 @@ int ps2_lmedia_build_overlay(const char *es_disc, const char *jp_disc, const cha
     if (state == PS2_BUILD_RUNNING) return 0;
     if (build_live) pthread_join(build_thread, NULL);
     build_live = 0;
+    atomic_store(&build_cancelled, 0);
     snprintf(build_es, sizeof build_es, "%s", es_disc);
-    snprintf(build_jp, sizeof build_jp, "%s", jp_disc);
-    snprintf(build_out, sizeof build_out, "%s", out);
+    snprintf(build_jp, sizeof build_jp, "%s", jp_disc ? jp_disc : "");
+    snprintf(build_out, sizeof build_out, "%s", overlay ? overlay : "");
     build_set(PS2_BUILD_RUNNING, ps2_tr(S_BUILD_READING), 0.0f);
     build_live = pthread_create(&build_thread, NULL, build_main, NULL) == 0;
     if (!build_live) build_set(PS2_BUILD_FAILED, ps2_tr(S_BUILD_NO_START), -1.0f);
-    else ps2_log("launcher: building the undub overlay %s from '%s' and '%s'", out, es_disc, jp_disc);
+    else ps2_log("launcher: preparing the game in %s from '%s'%s%s", ps2_game_dir(), es_disc,
+                 build_jp[0] ? " and " : "", build_jp);
     return build_live ? 0 : -1;
 }
 
@@ -495,7 +509,8 @@ int ps2_lmedia_build_status(char *line, size_t cap, float *progress) {
 
 void ps2_lmedia_build_cancel(void) {
     pthread_mutex_lock(&build_lock);
-    if (build_child > 0) kill(build_child, SIGTERM);
+    atomic_store(&build_cancelled, 1);
+    if (build_child > 0) kill(-build_child, SIGTERM);
     pthread_mutex_unlock(&build_lock);
     if (build_live) pthread_join(build_thread, NULL);
     build_live = 0;

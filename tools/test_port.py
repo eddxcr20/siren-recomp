@@ -1,8 +1,11 @@
+import contextlib
 import hashlib
+import io
 import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import port
 from siren import SECTOR
@@ -97,6 +100,41 @@ class Generated(unittest.TestCase):
             self.assertEqual((dest / "ps2_a.c").stat().st_ino, before)
             self.assertEqual((dest / "ps2_b.c").read_text(), "new")
             self.assertFalse((dest / "ps2_c.c").exists())
+
+
+class Prepared(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dest = Path(tmp.name)
+
+    def test_ready_needs_the_library_the_image_and_this_version(self) -> None:
+        self.assertFalse(port.game_ready(self.dest))
+        ident = self.dest / (port.GAME_LIB + ".id")
+        for path in (self.dest / port.GAME_LIB, self.dest / port.GAME_IMAGE):
+            path.write_bytes(b"x")
+        ident.write_text("another version")
+        self.assertFalse(port.game_ready(self.dest))
+        ident.write_text(port.game_id())
+        self.assertTrue(port.game_ready(self.dest))
+        (self.dest / port.GAME_IMAGE).unlink()
+        self.assertFalse(port.game_ready(self.dest))
+
+    def test_the_id_changes_with_the_build(self) -> None:
+        before = port.game_id()
+        with mock.patch.object(port, "CODE_FLAGS", ("-O0",)):
+            self.assertNotEqual(port.game_id(), before)
+
+    def test_progress_joins_game_and_voices(self) -> None:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            progress = port.Progress(voices=True)
+            progress("game", 0.5, "Compilando")
+            progress("voices", 0.5)
+            progress("game", 1.0)
+            progress("voices", 1.0)
+        self.assertEqual([line.split()[1] for line in out.getvalue().splitlines()],
+                         ["0.300", "0.500", "0.800", "1.000"])
 
 
 if __name__ == "__main__":

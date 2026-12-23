@@ -500,8 +500,16 @@ const char *ps2_settings_overlay_path(void) {
     return path;
 }
 
+const char *ps2_share_dir(void) {
+    const char *e = getenv("PS2_SHARE_DIR");
+    return e && *e ? e : PS2_REPO_DIR;
+}
+
 const char *ps2_settings_subs_path(void) {
-    return ps2_cfg.subs_file[0] ? ps2_cfg.subs_file : PS2_SUBS_FILE;
+    static char path[PS2_PATH_MAX + 16];
+    if (ps2_cfg.subs_file[0]) return ps2_cfg.subs_file;
+    snprintf(path, sizeof path, "%s/subs/es.tsv", ps2_share_dir());
+    return path;
 }
 
 void ps2_settings_touch(int dirty) {

@@ -32,6 +32,7 @@ set_source_files_properties(${IMGUI_SOURCES} PROPERTIES COMPILE_OPTIONS "-w")
 
 set(RUNTIME_SOURCES
     src/ps2_core.c
+    src/ps2_game.c
     src/ps2_hostprof.c
     src/ps2_hw.c
     src/ps2_gfxq.c
@@ -78,15 +79,29 @@ target_link_libraries(ps2iopx PUBLIC ps2x::iop)
 target_compile_features(ps2iopx PRIVATE cxx_std_20)
 target_compile_options(ps2iopx PRIVATE -Wall -Wextra -Wno-unused-parameter)
 
-add_library(ps2runtime STATIC ${RUNTIME_SOURCES} ${IMGUI_SOURCES})
+find_package(Python3 3.11 REQUIRED COMPONENTS Interpreter)
+cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH PS2_REPO_DIR)
+file(GLOB GAME_ID_INPUTS CONFIGURE_DEPENDS
+     "${PS2_REPO_DIR}/config/*.json" "${PS2_REPO_DIR}/tools/ps2recomp/*.py"
+     "${PS2_REPO_DIR}/tools/vumicro/*.py" "${CMAKE_CURRENT_SOURCE_DIR}/include/ps2_*.h")
+set(GAME_ID_HEADER "${CMAKE_BINARY_DIR}/generated/ps2_game_id.h")
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
+add_custom_command(
+  OUTPUT "${GAME_ID_HEADER}"
+  COMMAND ${CMAKE_COMMAND} -E env "PS2_DIAG=$<BOOL:${PS2_DIAG}>"
+          "${Python3_EXECUTABLE}" -B "${PS2_REPO_DIR}/tools/port.py" id "${GAME_ID_HEADER}"
+  DEPENDS "${PS2_REPO_DIR}/tools/port.py" "${CMAKE_CURRENT_SOURCE_DIR}/game/ps2_game_module.c"
+          ${GAME_ID_INPUTS}
+  COMMENT "game library id")
+
+add_library(ps2runtime OBJECT ${RUNTIME_SOURCES} ${IMGUI_SOURCES} "${GAME_ID_HEADER}")
 target_include_directories(ps2runtime PUBLIC include
-                           PRIVATE ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+                           PRIVATE ${IMGUI_DIR} ${IMGUI_DIR}/backends
+                                   "${CMAKE_BINARY_DIR}/generated")
 target_link_libraries(ps2runtime PUBLIC Threads::Threads m ${CMAKE_DL_LIBS}
                                         PkgConfig::SDL3 Vulkan::Vulkan ps2iopx)
 target_compile_options(ps2runtime PRIVATE ${PS2_WARNINGS})
-cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH PS2_REPO_DIR)
-target_compile_definitions(ps2runtime PRIVATE PS2_TOOLS_DIR="${PS2_REPO_DIR}/tools"
-                                              PS2_SUBS_FILE="${PS2_REPO_DIR}/subs/es.tsv")
+target_compile_definitions(ps2runtime PRIVATE PS2_REPO_DIR="${PS2_REPO_DIR}")
 if(PS2_DIAG)
   target_compile_definitions(ps2runtime PUBLIC PS2_DIAG=1)
 endif()
@@ -108,32 +123,11 @@ foreach(SH gs.vert gs.frag gs_zcopy.frag colclip.frag present.vert present.frag)
 endforeach()
 add_custom_target(shaders ALL DEPENDS ${SPV_FILES})
 
-set(PS2_GENERATED_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../work/generated" CACHE PATH
-    "recompiler output for SCES_523.30")
-file(GLOB GENERATED_SOURCES CONFIGURE_DEPENDS "${PS2_GENERATED_DIR}/ps2_code_*.c")
-file(GLOB GENERATED_VU_SOURCES CONFIGURE_DEPENDS "${PS2_GENERATED_DIR}/ps2_vu1_*.c")
-
-if(GENERATED_SOURCES)
-  list(APPEND GENERATED_SOURCES
-       "${PS2_GENERATED_DIR}/ps2_func_table.c"
-       "${PS2_GENERATED_DIR}/ps2_image.c"
-       "${PS2_GENERATED_DIR}/ps2_symbols.c")
-  set_source_files_properties(${GENERATED_SOURCES} PROPERTIES
-                              COMPILE_OPTIONS "-O1;-DPS2_GENERATED_CODE=1")
-  add_executable(siren src/ps2_main.c ${GENERATED_SOURCES} ${GENERATED_VU_SOURCES})
-  target_include_directories(siren PRIVATE "${PS2_GENERATED_DIR}")
-  target_link_libraries(siren PRIVATE ps2runtime)
-  target_compile_options(siren PRIVATE ${PS2_WARNINGS})
-  add_dependencies(siren shaders)
-else()
-  message(STATUS "No generated sources in ${PS2_GENERATED_DIR}: building the "
-                 "runtime library only. ./compilar.sh, at the root of the "
-                 "repository, recompiles the game and builds everything.")
-endif()
-if(GENERATED_SOURCES AND NOT GENERATED_VU_SOURCES)
-  message(STATUS "No recompiled VU1 microprogram in ${PS2_GENERATED_DIR}: the "
-                 "VU1 runs interpreted. ./compilar.sh generates it.")
-endif()
+add_executable(siren src/ps2_main.c)
+set_target_properties(siren PROPERTIES ENABLE_EXPORTS ON)
+target_link_libraries(siren PRIVATE ps2runtime)
+target_compile_options(siren PRIVATE ${PS2_WARNINGS})
+add_dependencies(siren shaders)
 
 include(CheckCSourceCompiles)
 set(CMAKE_REQUIRED_FLAGS "-std=c23")
