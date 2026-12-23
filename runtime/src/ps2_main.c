@@ -498,8 +498,8 @@ int main(int argc, char **argv) {
                    "  --undub       play with the Japanese voices: an overlay from\n"
                    "                tools/overlay.py build, read with the Japanese\n"
                    "                disc given by --jp-disc\n"
-                   "  --subs        draw the subtitles of FILE (tools/subtitles.py\n"
-                   "                build writes it as es.tsv); --subs-test checks\n"
+                   "  --subs        draw the subtitles of FILE instead of the\n"
+                   "                repository's subs/es.tsv; --subs-test checks\n"
                    "                the timing and exits\n"
                    "  --no-launcher start the game at once; the settings screen before\n"
                    "                it is also skipped with --hidden, --vblanks and a\n"
@@ -619,9 +619,9 @@ int main(int argc, char **argv) {
         ps2_cfg.voices = PS2_VOICES_JAPANESE;
     }
     if (subs) ps2_settings_set_path(ps2_cfg.subs_file, subs);
-    if (ps2_cfg.subs_file[0] && ps2_subs_load(ps2_cfg.subs_file) != 0) {
+    if (ps2_subs_load(ps2_settings_subs_path()) != 0) {
         if (subs) return 1;
-        ps2_log("warning: the subtitle file in the settings could not be loaded");
+        ps2_log("warning: running without subtitles");
     }
     ps2_video_hidden(want_hidden);
     want_launcher = want_launcher && want_video && !want_hidden && !max_vblanks && !read_sectors

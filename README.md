@@ -142,11 +142,15 @@ español y cada línea se sincroniza con el habla japonesa. Las líneas que la
 versión española dejó en japonés (casi todas las voces genéricas de los
 shibito) todavía no tienen subtítulo.
 
-El texto se hace a partir de tu copia del juego, en tu máquina, y se queda en
-`work/`. Hacerlo necesita los dos discos extraídos, ffmpeg, Docker con una GPU
-NVIDIA, la imagen `ghcr.io/ggml-org/whisper.cpp:main-cuda` y, en una misma
-carpeta, los modelos de whisper.cpp `ggml-large-v3-turbo.bin` y
-`ggml-silero-v5.1.2.bin`. Los contenedores corren sin acceso a la red.
+La tabla de subtítulos viene en el repositorio, `subs/es.tsv`, con las
+correcciones de oído ya aplicadas, y el port la carga sin que se la pidas;
+`--subs ARCHIVO` o la ruta `subtitles` del INI usan otra. Solo hace falta
+generarla de nuevo para cambiar cómo se hace. Eso necesita los dos discos
+extraídos, ffmpeg, Docker con una GPU NVIDIA, la imagen
+`ghcr.io/ggml-org/whisper.cpp:main-cuda` y, en una misma carpeta, los modelos
+de whisper.cpp `ggml-large-v3-turbo.bin` y `ggml-silero-v5.1.2.bin`. Los
+contenedores corren sin acceso a la red, y todo lo intermedio se queda en
+`work/`.
 
 ```sh
 cd tools
@@ -163,20 +167,19 @@ python3 voices.py transcribe --models /ruta/a/modelos --audio ../work/subs/audio
 python3 subtitles.py build
 cd ../work/runtime-build
 ./siren --data ../generated --disc "/ruta/a/Forbidden Siren (Spain).iso" \
-    --undub ../undub.ovl --jp-disc "/ruta/a/Siren (Japan).iso" --subs ../subs/es.tsv
+    --undub ../undub.ovl --jp-disc "/ruta/a/Siren (Japan).iso"
 ```
 
 La transcripción tarda una media hora en una RTX 4060. `subtitles.py build`
-escribe `es.tsv` para el port y `es.json` para revisar, con el habla japonesa
-que se quedó sin línea en español. Cada línea es un segmento de Whisper,
-cortado solo en finales de oración con pausa o cuando no cabe en dos
-renglones, y un segmento que empieza en minúscula continúa la línea anterior.
-El archivo de subtítulos queda guardado en la configuración después de la
-primera vez que lo das con `--subs`.
+escribe `subs/es.tsv` para el port y `work/subs/es.json` para revisar, con el
+habla japonesa que se quedó sin línea en español. Cada línea es un segmento
+de Whisper, cortado solo en finales de oración con pausa o cuando no cabe en
+dos renglones, y un segmento que empieza en minúscula continúa la línea
+anterior.
 
 Whisper se equivoca, sobre todo con los nombres propios, así que las líneas
 se revisan de oído mientras se juega, sin leer por adelantado. Corre el port
-con `--subs` y `PS2_TRACE_SUBS=1`, y guarda el registro de cada partida en
+con `PS2_TRACE_SUBS=1` y guarda el registro de cada partida en
 `work/dialogos/registro/` (con nombre `port-AAAAMMDD-HHMMSS.log`).
 `subtitles.py review` escribe entonces, por cada registro,
 `work/dialogos/partidas/<fecha hora>/` con lo que se oyó por primera vez en
@@ -247,6 +250,8 @@ cd tools && python3 -B -m unittest discover -s . -t . -p "test_*.py"
   ADPCM), las herramientas del undub y las de subtítulos (`voices.py`,
   `subtitles.py`).
 - `runtime/`: el runtime de la consola. El IOP corre sobre ps2xIOP.
+- `subs/es.tsv`: los subtítulos que carga el port, escritos por
+  `subtitles.py build`.
 
 ## Herramientas del undub
 
@@ -271,3 +276,5 @@ Con licencia GNU General Public License v3 (ver `LICENSE`).
 
 Este proyecto no está afiliado a Sony Interactive Entertainment ni cuenta con
 su respaldo. Forbidden Siren y SIREN son marcas de sus respectivos dueños.
+El texto de `subs/es.tsv` es una transcripción del doblaje español del juego:
+no está bajo la GPL y sus derechos son de sus dueños.

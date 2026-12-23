@@ -84,7 +84,9 @@ target_include_directories(ps2runtime PUBLIC include
 target_link_libraries(ps2runtime PUBLIC Threads::Threads m ${CMAKE_DL_LIBS}
                                         PkgConfig::SDL3 Vulkan::Vulkan ps2iopx)
 target_compile_options(ps2runtime PRIVATE ${PS2_WARNINGS})
-target_compile_definitions(ps2runtime PRIVATE PS2_TOOLS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../tools")
+cmake_path(GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH PS2_REPO_DIR)
+target_compile_definitions(ps2runtime PRIVATE PS2_TOOLS_DIR="${PS2_REPO_DIR}/tools"
+                                              PS2_SUBS_FILE="${PS2_REPO_DIR}/subs/es.tsv")
 if(PS2_DIAG)
   target_compile_definitions(ps2runtime PUBLIC PS2_DIAG=1)
 endif()

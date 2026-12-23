@@ -267,7 +267,7 @@ static const cfg_field fields[] = {
     FI("game", "voices", voices, "0 Spanish, 1 Japanese (needs the Japanese disc and the overlay)"),
     FS("game", "japanese_disc", jp_disc, "SIREN, Japan (SCPS-15053) ISO"),
     FS("game", "undub_overlay", overlay, "written by the launcher (tools/overlay.py build); empty = undub.ovl next to this file"),
-    FS("game", "subtitles", subs_file, "tools/subtitles.py build output (es.tsv); empty = none"),
+    FS("game", "subtitles", subs_file, "subtitle table; empty = subs/es.tsv of the repository"),
     FI("graphics", "preset", preset, "0 low, 1 medium, 2 high, 3 ultra, 4 custom"),
     FI("graphics", "internal_resolution", internal_res, "0 auto (cover the window), 1 native 640x448, 2..8 times that"),
     FI("graphics", "texture_filter", tex_filter, "0 as the game asks, 1 force nearest, 2 force bilinear"),
@@ -301,7 +301,7 @@ static const cfg_field fields[] = {
     FI("analog", "invert_left", invert[0], "0 none, 1 left/right, 2 up/down, 3 both"),
     FI("analog", "invert_right", invert[1], "0 none, 1 left/right, 2 up/down, 3 both"),
     FK("ui", "language", language, "es (Spanish, the only language for now)"),
-    FI("subtitles", "enabled", subs_on, "1 draw the subtitles given with --subs"),
+    FI("subtitles", "enabled", subs_on, "1 draw the subtitles"),
     FF("subtitles", "size", subs_scale, "0.5..2; 1 = 4.8% of the window height"),
 };
 
@@ -470,6 +470,10 @@ const char *ps2_settings_overlay_path(void) {
     if (!slash) return "undub.ovl";
     snprintf(path, sizeof path, "%.*sundub.ovl", (int)(slash - cfg + 1), cfg);
     return path;
+}
+
+const char *ps2_settings_subs_path(void) {
+    return ps2_cfg.subs_file[0] ? ps2_cfg.subs_file : PS2_SUBS_FILE;
 }
 
 void ps2_settings_touch(int dirty) {

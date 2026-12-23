@@ -1287,7 +1287,7 @@ void page_game() {
     }
 
     section(tr(S_SEC_SUBTITLES));
-    info_row(tr(S_SUBS_FILE), ps2_cfg.subs_file[0] ? ps2_cfg.subs_file : tr(S_NONE),
+    info_row(tr(S_SUBS_FILE), ps2_settings_subs_path(),
              tr(S_SUBS_FILE_HELP));
     if (ps2_subs_enabled()) {
         char lines[64];

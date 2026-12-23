@@ -671,10 +671,11 @@ def cmd_build(args) -> None:
     used: set[tuple[str, str, int]] = set()
     subs = build(inventory, Path(args.audio), Path(args.chunk_audio), Path(args.jp_audio), review, used)
     Path(args.out).write_text(json.dumps(subs, indent=1, ensure_ascii=False))
-    Path(args.out).with_suffix(".tsv").write_text(to_tsv(subs))
+    Path(args.tsv).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.tsv).write_text(to_tsv(subs))
     stream_lines = sum(len(e["lines"]) for t in subs["streams"].values() for e in t.values())
     print(f"{len(subs['movies'])} movies, {sum(len(v) for v in subs['movies'].values())} lines; "
-          f"{sum(len(t) for t in subs['streams'].values())} stream clips, {stream_lines} lines; "
+          f"{sum(len(t) for t in subs['streams'].values())} stream clips, {stream_lines} lines -> {args.tsv}; "
           f"{len(subs['review'])} Japanese lines without Spanish text -> {args.out}")
     fixes = sum(1 for rows in review.values() for fix, _ in rows.values() if fix)
     notes = [f"{name}: {text} -> {note}" for name, rows in review.items() for (text, _), (_, note) in rows.items() if note]
@@ -695,6 +696,7 @@ def main() -> None:
     p.add_argument("--jp-audio", default="../work/subs/audio_jp")
     p.add_argument("--review", default="../work/dialogos")
     p.add_argument("-o", "--out", default="../work/subs/es.json")
+    p.add_argument("--tsv", default="../subs/es.tsv")
     p.set_defaults(func=cmd_build)
     p = sub.add_parser("review")
     p.add_argument("--inventory", default="../work/subs/inventory.json")
